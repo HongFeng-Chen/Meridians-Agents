@@ -49,9 +49,23 @@ V2 起补上「能放心跑」的那一层：多副本 worker 租约与崩溃恢
   - PDF 走**双引擎**：优先本机 `python + pdfplumber`（中文年报/财报这类 CID 字体 + 表格混排的 PDF，
     纯 Go 库会把行序读反、产生 ◆ 占位符），结果乱码率 > 2% 或调用失败时自动退回纯 Go 抽取；
     `RAG_PDF_PYTHON`（指定解释器）/ `RAG_PDF_ENGINE=pymupdf` / `RAG_PDF_DISABLE_PYTHON=1`（强制纯 Go）可覆盖
+- **在线 URL 导入**：`POST /api/ingest-url` 服务端抓取网页，正则剥 `script/style/head/注释`、
+  块级标签转换行、实体解码后入同一清洗管线；抓取受 20s 超时 / 10MB 上限 / 出站 SSRF 策略约束
 - 分块入库：600 字 / 100 字重叠，checksum 幂等去重 + Redis 入库锁
+- **入库进度**：入库是同步 RPC，前端自生成 `progress_id` 在请求期间轮询
+  `GET /api/v2/ingest-progress`，步骤条展示「抓取 → 解析 → 清洗 → 分块 → 向量化 → 写 Milvus → 图谱 → 完成」
 - 混合检索：Dense（HNSW 稠密索引）+ BM25（稀疏索引）双路召回，RRF 融合
 - 问答结果缓存、命中引用溯源
+- **文档详情**：`GET /api/docs/{doc_id}/content` 一次返回原文分块 + 图谱实体/关系
+  （`DocContent` / `DocGraph`），前端按「向量分块 / 图谱实体·关系」双 Tag 切换，缺哪侧给空态与补建引导
+
+### 知识空间（V2）
+
+- 空间树（邻接表 + 物化路径）：平台 / 租户 / 部门 / 个人四类根，最多 8 层；移动子树整棵平移，成环拒绝
+- 继承三态：`inherit`（父可见→子可见）/ `restricted`（只认显式共享）/ `isolated`（个人空间，不继承不共享）
+- 文档挂空间（`rag_documents.space_id`）：检索白名单先按空间授权算，空间集合外回落三层作用域
+- 空间内文档列表：按空间分页（50 条/页）、行级移动（⇄ 选目标空间）/ 删除 / 补建索引
+- **手动排序**：`spaces.sort_order` + `PATCH /api/v2/spaces/reorder`，前端空间树拖拽（同父兄弟内重排，事务整体生效）
 
 ### 文档更新（版本替换）
 
@@ -66,9 +80,25 @@ Milvus 分块主键是 autoID，重新入库只会新增行。旧实现直接 `I
 - 旧版本删失败 → 只是残留重复，下次内容变化时 `IDsOfDoc` 会把它们一起列出来清掉（自愈）
 - `rag` / `graph` 两种模式互切时，另一侧的旧产物一并清理（`DeleteDoc` / `DeleteDocGraph`）
 - `both`（双索引）模式：一份文档同时写向量与图谱，顺序为先向量后图谱（向量快、失败面小），
-  两个分支都不做模式切换清理；图谱抽取失败时返回「向量已写入 N 个分块」的半成功错误
+  两个分支都不做模式切换清理
+- **部分成功降级**：双索引时向量已写入、图谱抽取失败，文档不判「失败」——保留向量索引，
+  `mode` 降级为 `rag`、`status=ready`，失败原因通过 `graph_error` 字段返回，之后可随时「补图谱」
 - 非法 mode（非 `rag` / `graph` / `both`）直接报错，不再静默落成向量索引
 - 入库结果返回 `purged`（本次顶掉的旧行数），前端可据此提示「已替换旧版本」
+
+### 索引同步（补图谱 / 补向量）
+
+`POST /api/v2/spaces/documents/sync-index` 是幂等入口，把「缺哪种补哪种」做成一次调用：
+
+| 现状 | 动作 |
+| --- | --- |
+| 仅向量（`rag`） | 从 Milvus 分块按 `chunk_idx` 重建原文，补建图谱 |
+| 仅图谱（`graph`） | 从 `rag_doc_texts` 读入库时保存的原文，重放分块补建向量 |
+| 双索引（`both`） | 直接返回（`deduped=true`），不重复消耗 LLM / embedding |
+
+- 补齐后文档升级为 `both`；失败不改文档状态——缺的还是缺，可以重试
+- 原文来源：入库时把清洗后的正文写入 `rag_doc_texts`；`graph` 模式也存在，否则仅图谱文档没有分块可取，补不了向量
+- 权限与覆盖入库同一道闸（`CanWriteDoc`：所有者 / 作用域管理员 / 空间管理员），状态非 `ready` 时拒绝
 
 ### GraphRAG 知识图谱
 
@@ -80,6 +110,8 @@ Milvus 分块主键是 autoID，重新入库只会新增行。旧实现直接 `I
   「剩余引用」——旧实现只删孤儿节点，共享实体上的旧引用会留在图里，下次入库又被
   合并回去，等于永远清不掉（旧 `chunk_idx` 还会指向新版本的另一段内容）。
   摘除放在所有 embedding 之后，前面的抽取/向量化失败都不会动到已有图谱。
+- **按文档回查**：`Service.DocGraph(docID)` 按 `chunk_refs` 前缀（`docID#`）全量扫描实体与关系，
+  返回该文档贡献的子图（名称 / 类型 / 引用数 / 关系边），供文档详情弹层展示；仅向量文档返回空集。
 
 ### Agent 工厂
 
@@ -208,7 +240,7 @@ Milvus 分块主键是 autoID，重新入库只会新增行。旧实现直接 `I
 
 ### 管理控制台（`frontend/`）
 
-15 个页面：仪表盘、RAG 文档导入、RAG 混合检索问答、GraphRAG 图谱构建、图谱问答、提示词工程、记忆系统、模型数据源、技能管理、MCP 服务与工具、AI 平台（千问 / 百炼）、Agent 工厂、任务中心、会话（含辩论）、文档与系统。
+16 个页面：仪表盘、实时库（知识统计 / 知识空间 / 检索问答 / 向量召回历史 / 图谱召回历史）、提示词工程、记忆系统、模型数据源、媒体生成、技能管理、MCP 服务与工具、AI 平台（千问 / 百炼）、评测中心、Agent 工厂、任务中心、会话（含辩论）、租户管理、用户管理、文档与系统。
 
 <!-- 截图待补充：仪表盘 / RAG 问答 / GraphRAG 图谱 / Agent 任务中心 / 会话链路 -->
 
@@ -820,6 +852,7 @@ curl -s -H 'Authorization: Bearer ops-token'   'http://localhost:8000/api/admin/
 | --- | --- |
 | `/api/health` | 健康检查（无 I/O，恒 200） |
 | `/api/ingest` `/api/query` `/api/graph/**` | RAG 入库 / 混合检索问答 / GraphRAG 构建与问答 |
+| `/api/ingest-url` `/api/docs/{doc_id}/content` | 在线 URL 导入（服务端抓取正文）/ 文档详情（原文分块 + 图谱实体关系） |
 | `/api/prompts/**` | 提示词模板、版本发布、激活回滚、渲染预览 |
 | `/api/memory/**` | 短期会话、长期记忆、向量 / 图谱召回、记忆问答 |
 | `/api/llm/**` `/api/llm/calls/**` | 数据源 CRUD、默认切换、连通性测试、调用历史、媒体生成（images/videos/records） |
@@ -832,7 +865,7 @@ curl -s -H 'Authorization: Bearer ops-token'   'http://localhost:8000/api/admin/
 | `/api/harness/**` | 评测：用例集 / 用例 / 启动与停止运行 / 报告 / 删除运行 |
 | `/api/auth/**` | 登录、当前身份（权限判定只有内置角色矩阵 + 资源级授权，无独立策略接口） |
 | `/api/admin/**` | 租户与成员名册、审计事件查询 |
-| `/api/v2/**` | 身份（`/me`）、空间与资源共享、统一资源与授权、成本（`usage/records`、`usage/summary`）、任务运维（`workers`、`tasks/leases`、`tasks/dead-letters`、`tasks/detail`）、链路（`traces`、`traces/detail`）、Agent 快照 |
+| `/api/v2/**` | 身份（`/me`）、知识空间（`spaces`、`spaces/children`、`spaces/reorder`、`spaces/shares`、`spaces/documents`、`spaces/documents/sync-index`）、知识入库（`ingest`、`ingest-url`、`ingest-progress`）、统一资源与授权、成本（`usage/records`、`usage/summary`）、任务运维（`workers`、`tasks/leases`、`tasks/dead-letters`、`tasks/detail`）、链路（`traces`、`traces/detail`）、Agent 快照 |
 | `/mcp/platform` | 平台内置 MCP 端点（Streamable HTTP，只读，仅本机回环） |
 
 完整契约见 `api/openapi.yaml`（含文件上传等手工补齐的 multipart 定义）。

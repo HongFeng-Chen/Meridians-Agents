@@ -350,6 +350,10 @@ export default function Chats({ debateEntry = false, onNewChat, onNewDebate, onN
   const fileInputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
   const [model, setModel] = useState('');
+  // 会话级默认模型：providers = 已启用数据源列表（下拉选项）；
+  // pendingLLM = 新会话尚未创建时的暂选值（首条消息创建会话后落库）
+  const [providers, setProviders] = useState([]);
+  const [pendingLLM, setPendingLLM] = useState('');
   const [busy, setBusy] = useState(false);
   const [pendingText, setPendingText] = useState('');
   // 新会话启动召回：只含长期记忆（不含历史会话消息），来自 createConversation 的 bootstrap
@@ -450,7 +454,7 @@ export default function Chats({ debateEntry = false, onNewChat, onNewDebate, onN
     return () => window.removeEventListener('wb:conv-changed', loadConvs);
   }, [loadConvs]);
 
-  // 当前生效模型（页头展示）
+  // 当前生效模型（页头展示）+ 已启用数据源列表（会话默认模型下拉）
   useEffect(() => {
     (async () => {
       try {
@@ -459,8 +463,28 @@ export default function Chats({ debateEntry = false, onNewChat, onNewDebate, onN
       } catch {
         /* 展示性信息，失败忽略 */
       }
+      try {
+        const res = await llm.listProviders({ all: false });
+        setProviders((res.providers || []).filter((p) => p.enabled));
+      } catch {
+        /* 下拉置空即可 */
+      }
     })();
   }, []);
+
+  /** 切换会话默认模型：已有会话立即落库；新会话暂存，首条消息创建会话后再落库。
+   *  只影响本会话的对话编排，不修改全局数据源配置；Agent 任务不受影响。 */
+  const changeConvLLM = async (src) => {
+    setPendingLLM(src || '');
+    if (!active) return;
+    try {
+      const res = await conversation.setConversationLLM({ id: active.id, llm_source: src || '' });
+      if (res?.conversation) setActive(res.conversation);
+      notifyChanged();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   const openConv = useCallback(async (c) => {
     setActive(c);
@@ -468,6 +492,7 @@ export default function Chats({ debateEntry = false, onNewChat, onNewDebate, onN
     setDebate(null);
     setSetup(false);
     setAddRole(null);
+    setPendingLLM('');
     setError('');
     jumpBottomRef.current = true; // 首屏消息渲染后即时贴底
     stickBottomRef.current = true; // 打开会话默认跟随贴底
@@ -753,6 +778,7 @@ export default function Chats({ debateEntry = false, onNewChat, onNewDebate, onN
     setDebate(null);
     setAddRole(null);
     setSetup(true);
+    setPendingLLM('');
     setInput('');
     setError('');
   }
@@ -809,6 +835,14 @@ export default function Chats({ debateEntry = false, onNewChat, onNewDebate, onN
         setBoot(b && !b.skipped && (b.memories?.length || 0) > 0
           ? { id: c.id, count: b.memories.length, block: b.context_block, source: b.source }
           : null);
+        // 新会话暂选的默认模型落库（best-effort，失败不影响发消息）
+        if (pendingLLM) {
+          try {
+            const r2 = await conversation.setConversationLLM({ id: c.id, llm_source: pendingLLM });
+            if (r2?.conversation) Object.assign(c, r2.conversation);
+          } catch { /* 展示性设置，失败忽略 */ }
+          setPendingLLM('');
+        }
         setActive(c);
         notifyChanged();
         convID = c.id;
@@ -1214,10 +1248,7 @@ export default function Chats({ debateEntry = false, onNewChat, onNewDebate, onN
               <header className="chat-head">
                 <div>
                   <strong>{active.title || '未命名会话'}</strong>
-                  <div className="cell-sub mono">
-                    会话 ID：{active.id}
-                    {model ? ` · 模型 ${model}` : ''}
-                  </div>
+                  <div className="cell-sub mono">会话 ID：{active.id}</div>
                 </div>
                 <div className="chat-head-actions">
                   {statusMeta && <Badge tone={statusMeta.tone}>{statusMeta.text}</Badge>}
@@ -1227,6 +1258,22 @@ export default function Chats({ debateEntry = false, onNewChat, onNewDebate, onN
                       {debate.end_rule === 'consensus' ? '共识判定' : '按轮次'}
                     </span>
                   )}
+                  {/* 会话默认模型：只影响当前会话对话编排，不改全局数据源；Agent 任务不受影响 */}
+                  <select
+                    className="input sm chat-model-select"
+                    value={active?.llm_source || pendingLLM || ''}
+                    title="会话默认模型（仅当前会话生效，Agent 任务按各自配置执行）"
+                    onChange={(e) => changeConvLLM(e.target.value)}
+                  >
+                    <option value="">
+                      跟随全局默认{model ? `（${model}）` : ''}
+                    </option>
+                    {providers.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.name} · {p.default_model || (p.models || [])[0] || p.kind}
+                      </option>
+                    ))}
+                  </select>
                   <button className="btn ghost sm" type="button" onClick={() => onNavigate('tasks')}>
                     查看任务链路
                   </button>

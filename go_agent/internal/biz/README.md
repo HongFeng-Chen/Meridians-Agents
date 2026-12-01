@@ -14,7 +14,7 @@
 | `agentfactory` | Agent 定义 / 任务 / 13 种执行图（含 auto）/ worker 池 / cron / 优雅停机 | `/api/agentfactory/**` | HANDOVER 2.2 |
 | `harness` | 评测 Harness：用例集 → 异步运行 → 断言 + LLM 评审 → 报告；运行绑定快照/数据集版本，带心跳回收 | `/api/harness/**` | HANDOVER 2.3 |
 | `memory` | 短期 Redis + 长期 MySQL/Milvus + 记忆图谱 | `/api/memory/**` | HANDOVER 2.4 |
-| `rag` + `rag/graphrag` | 入库、混合检索问答、图谱构建与召回 | `/api/ingest` `/api/query` `/api/graph/**` | HANDOVER 2.5、`rag/DESIGN.md` |
+| `rag` + `rag/graphrag` | 入库（含 URL 导入 / 双索引 / 进度）、混合检索问答、图谱构建与召回、文档详情（原文 + 实体关系）、补建索引 | `/api/ingest` `/api/ingest-url` `/api/query` `/api/graph/**` `/api/docs/{doc_id}/content`；`/api/v2/ingest*` `/api/v2/spaces/documents/sync-index` | HANDOVER 2.5、`rag/DESIGN.md` |
 | `prompt` | 模板版本化、激活回滚、渲染 | `/api/prompts/**` | HANDOVER 2.6 |
 | `mcp` | MCP 服务/工具生命周期、语义召回、调用管线 | `/api/mcp/**` | HANDOVER 2.7 |
 | `platformmcp` | 平台只读 MCP 工具（任务/会话/链路/历史 7 个） | `/mcp/platform` | HANDOVER 5.7、`../server/MCP网关方案.md` |

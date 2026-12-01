@@ -32,6 +32,10 @@ type Conversation struct {
 	UserID       string    `json:"user_id"`
 	Title        string    `json:"title"`
 	AgentKey     string    `json:"agent_key"` // 默认会话 Agent（可空）
+	// LLMSource 会话级默认 LLM 数据源名（空 = 跟随全局默认链路）。
+	// 只影响本会话内的对话编排调用；Agent 任务按各自定义执行，
+	// 设置/切换不修改全局数据源配置。
+	LLMSource    string    `json:"llm_source"`
 	MessageCount int64     `json:"message_count"`
 	LastMessage  string    `json:"last_message"` // 最新消息预览（截断）
 	CreatedAt    time.Time `json:"created_at"`

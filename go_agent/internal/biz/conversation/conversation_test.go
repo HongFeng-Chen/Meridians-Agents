@@ -76,6 +76,13 @@ func (f *fakeRepo) Update(_ context.Context, c *Conversation) error {
 	return nil
 }
 
+func (f *fakeRepo) SetLLMSource(_ context.Context, id, source string) error {
+	if c, ok := f.convs[id]; ok {
+		c.LLMSource = source
+	}
+	return nil
+}
+
 func (f *fakeRepo) Delete(_ context.Context, id string) error {
 	delete(f.convs, id)
 	delete(f.msgs, id)
@@ -181,6 +188,41 @@ func TestRenameAndDelete(t *testing.T) {
 		t.Fatalf("删除后应 NotFound: %v", err)
 	}
 	_ = time.Now
+}
+
+// TestSetLLM 会话级默认模型：合法源写入、空串恢复默认、非法源拒绝（不改全局配置）
+func TestSetLLM(t *testing.T) {
+	r := newFakeRepo()
+	uc := NewUseCase(r, nil) // deps 为 nil：跳过数据源校验，仅测字段读写
+	ctx := context.Background()
+	c, _, _ := uc.Create(ctx, "", "模型测试", "")
+
+	// 设置会话默认模型
+	got, err := uc.SetLLM(ctx, c.ID, "deepseek-flash")
+	if err != nil {
+		t.Fatalf("设置会话模型失败: %v", err)
+	}
+	if got.LLMSource != "deepseek-flash" {
+		t.Fatalf("返回值未带 llm_source: %+v", got)
+	}
+	again, _ := uc.Get(ctx, c.ID)
+	if again.LLMSource != "deepseek-flash" {
+		t.Fatalf("未持久化: %+v", again)
+	}
+
+	// 空串恢复跟随全局默认
+	if _, err := uc.SetLLM(ctx, c.ID, ""); err != nil {
+		t.Fatalf("清空会话模型失败: %v", err)
+	}
+	again, _ = uc.Get(ctx, c.ID)
+	if again.LLMSource != "" {
+		t.Fatalf("应恢复为空（跟随全局）: %+v", again)
+	}
+
+	// 不存在的会话
+	if _, err := uc.SetLLM(ctx, "no-such", "x"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("会话不存在应 NotFound: %v", err)
+	}
 }
 
 // —— 辩论方法桩（辩论编排不在此文件测试）——

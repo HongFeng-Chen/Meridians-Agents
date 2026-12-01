@@ -179,6 +179,23 @@ sequenceDiagram
 同一套 `DetachDocRefs` 也用于记忆侧（prefix 形如 `mem::{user}::{memoryID}#`），删除记忆时
 不会再把「共享实体上的旧记忆引用」留下来。
 
+### 5.1 按文档回查：`DocGraph`
+
+文档详情弹层的「图谱实体/关系」Tag 走这条路径：
+
+```text
+Rag.DocGraph(docID, limit)
+  ├─ 可见性闸（visibleDocIDs，与检索同一个白名单）
+  ├─ mode 不含图谱 → 返回空集（前端给「缺少图谱内容」空态，不报错）
+  └─ Service.DocGraph → Store.DocGraph：扫描实体/关系集合（扫描上限 refScanLimit=16384）
+        → 按 chunk_refs LIKE "docID#%" 客户端过滤 → 按 limit（默认 200）截断
+```
+
+- 图集合没有 `doc_id` 标量列，只能扫描后按 `chunk_refs` 前缀过滤（扫描上限由
+  `refScanLimit` 控制，默认 16384 行，覆盖现有文档规模）；
+- 返回的实体带名称 / 类型 / 引用计数，关系带 source→target 与描述，前端直接渲染 chips + 边列表；
+- 与召回不同：这里**不做向量召回、不做多跳扩展**，就是「这篇文档往图里写了什么」的纯展示。
+
 ## 6. 参数（`data.rag.graph*`）
 
 | 参数 | 默认 | 作用 |
@@ -193,7 +210,7 @@ sequenceDiagram
 
 | 场景 | 行为 |
 | --- | --- |
-| 单块抽取超时/返回非 JSON | 整篇入库失败，`parse extraction` 附带原始响应前 200 字符便于排查 |
+| 单块抽取超时/返回非 JSON | 整篇图谱入库失败，`parse extraction` 附带原始响应前 200 字符便于排查；**双索引（`both`）时**上层降级为「仅向量 + `graph_error`」，不拖累已写入的向量索引 |
 | 提示词服务不可用 | `renderPrompt` 回落 `prompt.RenderBuiltin`（key：`graph.extract.*`、`graph.answer.*`） |
 | 实体检索无命中 | 返回固定文案，不调用 LLM |
 | 证据回查失败 | 跳过该文档的证据，主流程继续 |

@@ -673,6 +673,17 @@ export const stopDebate = (input = {}, options) =>
   call('ConversationService_StopDebate', input, options);
 
 /**
+ * SetConversationLLM 设置会话级默认 LLM 数据源（空串 = 恢复全局默认）。
+ *
+ * PUT /api/conversations/{id}/llm
+ * @param {SetConversationLLMRequest} input 路径参数：id
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<UpdateConversationReply>}
+ */
+export const setConversationLLM = (input = {}, options) =>
+  call('ConversationService_SetConversationLLM', input, options);
+
+/**
  * ListMessages 会话消息分页（微信式向上翻页）：
  *
  * GET /api/conversations/{id}/messages
@@ -2015,6 +2026,7 @@ export const conversation = {
   addDebateRole,
   removeDebateRole,
   stopDebate,
+  setConversationLLM,
   listMessages,
   appendMessage,
 };

@@ -12,6 +12,8 @@ type ConversationPO struct {
 	UserID       string `gorm:"column:user_id;size:128;not null;default:'default';index:idx_conversations_user"`
 	Title        string `gorm:"column:title;size:128;not null;default:'';index:idx_conversations_title"`
 	AgentKey     string `gorm:"column:agent_key;size:64;not null;default:''"`
+	// LLMSource 会话级默认 LLM 数据源名（空 = 跟随全局默认链路）
+	LLMSource    string `gorm:"column:llm_source;size:64;not null;default:''"`
 	MessageCount int64  `gorm:"column:message_count;not null;default:0"`
 	// LastMessage 最新一条消息预览（截断），列表展示用
 	LastMessage string    `gorm:"column:last_message;size:255;not null;default:''"`

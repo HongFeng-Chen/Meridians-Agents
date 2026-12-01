@@ -15,7 +15,8 @@
 | 向量 RAG（主线路） | `POST /api/ingest`、`POST /api/query` | Milvus 分块集合 + MySQL 元数据 + Redis 缓存 | BM25 + Dense 混合检索（RRF 融合） |
 | GraphRAG（图谱线路） | `POST /api/graph/ingest`、`POST /api/graph/query` | Milvus 图实体/关系集合（子包 `graphrag` 负责） | 实体向量召回 + 关系多跳扩展 |
 
-`mode` 字段（`rag` | `graph`）决定同一篇文档走哪条线路；`Ingest`、`DeleteDoc` 对两者统一入口。
+`mode` 字段（`rag` | `graph` | `both`）决定同一篇文档走哪条线路；`Ingest`、`DeleteDoc` 对三者统一入口。
+`both` 为双索引：先向量、后图谱，任一阶段失败都不影响另一侧已写入的索引（见 §4.1）。
 
 ## 2. 组件与依赖
 
@@ -45,10 +46,15 @@ loader (pkg/loader)：pdf/docx/xlsx/md/txt… 文本抽取
 | --- | --- |
 | `doc_id` | 业务主键；未传时接口用文件名（去扩展名）或时间戳生成 |
 | `source` | 来源展示名（通常为原始文件名） |
-| `mode` | `rag` / `graph` |
-| `status` | `ready` / `failed`（失败也落库，便于前端排查） |
+| `mode` | `rag`（仅向量）/ `graph`（仅图谱）/ `both`（双索引） |
+| `status` | `ready` / `failed`（失败也落库，便于前端排查；双索引部分成功降级后仍为 `ready`） |
 | `chars` / `chunks` / `entities` / `relations` | 规模统计 |
-| `checksum` | `sha256(mode + "|" + text)`，用于幂等去重 |
+| `checksum` | `sha256(mode + "|" + text)`，用于幂等去重（降级时按**有效模式**重算） |
+| `space_id` | 所属知识空间（V2）；检索白名单优先按空间授权计算 |
+| `scope` / `user_id` / `tenant_id` | 三层知识作用域与隔离键（空间集合之外兜底） |
+
+`rag_doc_texts`（`DocumentTextPO`，`doc_id` 主键 + `text longtext`）：入库时保存**清洗后的正文**，
+只服务于「补建索引」——仅图谱文档在 Milvus 里没有分块可取，必须靠这份原文重放分块。
 
 `Hit`（检索命中）、`Answer`（问答结果：`answer` + `citations` + `cached`）见 `ports.go`。
 
@@ -117,6 +123,25 @@ sequenceDiagram
 
 上传文件的路径 `POST /api/upload`：`loader.ExtractReader` 抽取文本 → `IngestReader` → 走同一 `Ingest`；
 `POST /api/extract` 只解析不入库，用于前端预览/编辑。
+
+### 4.1 双索引（`mode=both`）与部分成功降级
+
+```text
+both 入库：
+  1. 写向量（读旧主键 → 写新版本 → 删旧主键）
+  2. 写图谱（graphrag.Service.Ingest：先摘本文档旧引用，再写新实体/关系）
+  3. 两侧都成功 → mode=both, status=ready
+     ├─ 向量失败            → status=failed（旧版本原样保留），返回错误
+     └─ 图谱失败、向量已就绪 → 降级 mode=rag, status=ready, 返回 graph_error
+```
+
+- **为什么先向量后图谱**：向量化快、失败面小，先让文档「可检索」；图谱要多次调 LLM，
+  即使失败也不能把一篇已经可用的文档打成「失败」。
+- **降级的语义**：保留向量索引 → `mode` 改为 `rag` → `status=ready` → `graph_error` 告知原因；
+  `checksum` 按有效模式重算，否则下次入库会因 `sha256("both|text") ≠ sha256("rag|text")` 反复重灌。
+- **降级后仍可修复**：原文照常落 `rag_doc_texts`，前端「补图谱」调 `SyncDocIndex` 即可补齐并升回 `both`。
+- **不重复清理**：两个分支都不做「模式切换清理」——另一侧产物马上会被重写，删掉纯属浪费；
+  只有「单纯切换模式」（`rag ↔ graph`）才清对面。
 
 ## 5. 流程二：问答（`POST /api/query`）
 
@@ -198,6 +223,64 @@ sequenceDiagram
 | `GraphQuery` / `GraphStats` | 转发到 `graphrag.Service`，答案文本复用同一 Redis 缓存通道（key 前缀 `graph\|`） |
 | `ListDocs` / `Stats` / `Info` | 管理面：文档列表、规模统计、运行参数（embed 模型/维度、LLM 模型、topK/topN、ttl） |
 | `Formats` / `MaxUploadSize` / `DescribeFile` | 由 `pkg/loader` 提供的能力透出，供前端 accept 与提示 |
+| `DocContent` / `DocGraph` | 文档详情：原文分块 / 图谱实体关系（见 §7.1） |
+| `IngestUrl` | 在线 URL 导入：抓取 + HTML 清洗后走 `IngestDocument`（见 §7.2） |
+| `SyncDocIndex` | 补建缺失索引，补齐后升级 `both`（见 §7.3） |
+
+### 7.1 文档详情：`DocContent` / `DocGraph`
+
+```text
+GET /api/docs/{doc_id}/content?limit=
+  ├─ repo.Get(docID)                  → 404 若不存在
+  ├─ visibleDocIDs(ctx.UserID)        → 不可见按「无权」拒绝（与检索同一道闸）
+  ├─ store.GetTexts(doc_id == docID)  → 原文分块（与检索命中同源，弹层片段 = 问答引用）
+  └─ graph.DocGraph(docID, limit)     → 图谱实体/关系（mode 不含图谱时返回空集）
+```
+
+- **为什么原文取自 Milvus 而不是 MySQL**：弹层里要看到的就是检索会命中的那份分块，
+  两者同源才不会出现「弹层里有一段、问答引用却找不到」。
+- **`DocGraph` 的过滤方式**：Milvus 图集合没有 `doc_id` 列，只能全量扫描后按
+  `chunk_refs` 前缀（`docID#`）客户端过滤（`refScanLimit=16384`）；后续若图集合加标量列可下推。
+- 返回空集 ≠ 报错：仅向量文档、或图谱抽取失败降级的文档，前端展示「缺少图谱内容」空态 + 补建引导。
+
+### 7.2 当前项目的清洗边界：写这条的目的是别重复造轮子
+
+| 环节 | 实现位置 | 做什么 |
+| --- | --- | --- |
+| 编码归一 | `pkg/loader.decodeText` | UTF-16 BOM 解码 → 合法 UTF-8 → GB18030 → U+FFFD 兜底 |
+| 结构化抽取后校验 | `pkg/loader.sanitizeText` | 只替换非法字节，不整串转码 |
+| 格式规整 | `pkg/loader.normalizeText` | CRLF 统一、行尾空白、连续空行最多 1 个 |
+| HTML → 纯文本 | `biz/rag/url.go:htmlToText` | 删 script/style/head/注释、块级转换行、实体解码 |
+| 分块 | `biz/rag/chunker.go` | 递归分隔符 + 600/100 重叠，按 rune 计数 |
+
+新增来源时只需要产出「合法 UTF-8 的纯文本」，下游 `Chunker` 与两条索引都不用改。
+
+### 7.3 索引同步：`SyncDocIndex`
+
+幂等入口，语义是「缺哪种补哪种」，不重灌已有的那一侧：
+
+| 现状 `mode` | 动作 | 原文来源 | 结果 |
+| --- | --- | --- | --- |
+| `rag` | 补图谱 | Milvus 分块按 `chunk_idx` 排序拼接（上限 1 万块） | `both` |
+| `graph` | 补向量 | `rag_doc_texts`（入库时保存的清洗后正文） | `both` |
+| `both` | 无操作 | — | `deduped=true` |
+
+- 权限：与覆盖入库同一道闸 `CanWriteDoc`；`status != ready` 直接拒绝（先处理失败原因）。
+- 失败不改文档状态——缺的还是缺，可以重试；补图谱失败不会动已有向量。
+- 历史仅图谱文档若没有 `rag_doc_texts` 行（本功能上线前入库），明确提示删除后按双索引重新入库。
+- 补齐后 `Upsert(mode=both)` 并 `Invalidate` 缓存。
+
+### 7.4 入库进度：`progress.go`
+
+- `IngestProgressStore`：进程内 `map[progress_id]*progressEntry`（带锁），单实例足够；
+  多实例部署需换 Redis（结构已按 key-value 预留）。
+- `WithIngestProgress(ctx, id)` 把进度 ID 绑进 ctx；`ReportProgress(ctx, step, detail)` 上报，
+  未绑定 ID 时自动 no-op，业务代码不需要判空。
+- `FinishIngestProgress(ctx, err)` 收尾：成功写 `done`；失败**保留最后阶段**并附错误，
+  前端据此把失败步骤标红而不是整条进度消失。
+- 阶段：`fetch / parse / clean / chunk / embed / milvus / graph / done`；前端 700ms 轮询
+  `GET /api/v2/ingest-progress?id=`，避免为进度改流式 RPC。
+- 防膨胀：条目超过 1024 时清理已完成的旧条目。
 
 ## 8. 参数（`configs/config.yaml` → `data.rag`）
 
@@ -219,6 +302,9 @@ sequenceDiagram
   下次内容变化时 `IDsOfDoc` 会把它们一并列出并清掉。重试直接再调一次 `Ingest` 即可，
   不需要先 `DeleteDoc`。
 - **元数据与向量不一致**：以 MySQL `status` 为准；`status=ready` 才认为向量完整。
+- **双索引部分成功**：`mode=both` 时图谱失败不整篇回滚——向量保留、`mode` 降级 `rag`、
+  `status=ready`、`graph_error` 说明原因（见 §4.1）。「就绪」在这里的含义是
+  「至少一种索引可用」，缺的那一侧由 `SyncDocIndex` 补。
 - **缓存一致性**：入库/删除都会 `Invalidate` 全量缓存（简单可靠，代价是命中率短时下降）。
 - **启动自愈**：`NewRag` 会调用 `ChunkStore.EnsureCollection`（不存在则建，缺索引则补），失败直接阻断启动，避免带病运行。
 

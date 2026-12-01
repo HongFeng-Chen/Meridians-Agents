@@ -331,6 +331,7 @@ type ChatOptions struct {
 	Source string // 指定数据源名（未命中或失败回退默认链路）
 	Scene  string // 场景路由（rag/graph/extract/memory/general）
 
+	Images      []string // 视觉输入（data URI / https URL），模型不支持自动降级纯文本
 	Temperature float64
 	MaxTokens   int  // 补全长度上限（0 = 数据源默认）
 	JSONMode    bool // response_format json_object，不支持自动降级

@@ -3274,3 +3274,31 @@ pre.block {
 }
 .userchip-hint { font-size: 11.5px; line-height: 1.5; margin: 0; }
 .userchip-logout { width: 100%; }
+
+/* 媒体生成历史表格：输出缩略图行 / 失败文案 */
+.hist-thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
+.hist-thumbs a { display: block; line-height: 0; }
+.hist-thumbs img {
+  width: 56px; height: 56px; object-fit: cover; border-radius: 8px;
+  border: 1px solid var(--border, #e5e7eb); display: block;
+  transition: transform 0.15s ease;
+}
+.hist-thumbs img:hover { transform: scale(1.06); }
+.hist-err { color: var(--danger, #c23934); font-size: 12.5px; }
+
+/* 会话默认模型下拉（聊天页头）：宽度收敛，避免挤占操作区 */
+.chat-model-select {
+  max-width: 230px;
+  font-size: 12.5px;
+  padding: 4px 8px;
+}
+
+/* 高级设置折叠条（LLM 数据源表单）：通栏浅色按钮，暗示可展开 */
+.adv-toggle {
+  width: 100%;
+  justify-content: center;
+  border: 1px dashed var(--border-strong);
+  background: var(--bg-soft, #f8f9fc);
+  color: var(--muted);
+}
+.adv-toggle:hover { border-color: var(--accent); color: var(--accent); }

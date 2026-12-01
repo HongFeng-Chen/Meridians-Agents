@@ -47,7 +47,11 @@ type Conversation struct {
 	// 该会话是否发生过辩论（目录「辩论历史」分组过滤用）
 	HasDebate bool `protobuf:"varint,8,opt,name=has_debate,proto3" json:"has_debate,omitempty"`
 	// 归属用户（隔离键）：列表与详情接口只返回当前用户的会话
-	UserId        string `protobuf:"bytes,9,opt,name=user_id,proto3" json:"user_id,omitempty"`
+	UserId string `protobuf:"bytes,9,opt,name=user_id,proto3" json:"user_id,omitempty"`
+	// 会话级默认 LLM 数据源名（空 = 跟随全局默认链路）。
+	// 只影响本会话内的对话编排调用；Agent 任务仍按各自定义的数据源执行，
+	// 全局默认数据源配置不会被修改。
+	LlmSource     string `protobuf:"bytes,10,opt,name=llm_source,proto3" json:"llm_source,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -141,6 +145,13 @@ func (x *Conversation) GetHasDebate() bool {
 func (x *Conversation) GetUserId() string {
 	if x != nil {
 		return x.UserId
+	}
+	return ""
+}
+
+func (x *Conversation) GetLlmSource() string {
+	if x != nil {
+		return x.LlmSource
 	}
 	return ""
 }
@@ -1002,6 +1013,60 @@ func (x *UpdateConversationRequest) GetTitle() string {
 	return ""
 }
 
+// SetConversationLLMRequest 设置会话级默认 LLM。
+// llm_source 传数据源名（须为已启用数据源）；传空串恢复跟随全局默认。
+type SetConversationLLMRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	LlmSource     string                 `protobuf:"bytes,2,opt,name=llm_source,proto3" json:"llm_source,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetConversationLLMRequest) Reset() {
+	*x = SetConversationLLMRequest{}
+	mi := &file_conversation_v1_conversation_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetConversationLLMRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetConversationLLMRequest) ProtoMessage() {}
+
+func (x *SetConversationLLMRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_conversation_v1_conversation_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetConversationLLMRequest.ProtoReflect.Descriptor instead.
+func (*SetConversationLLMRequest) Descriptor() ([]byte, []int) {
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *SetConversationLLMRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *SetConversationLLMRequest) GetLlmSource() string {
+	if x != nil {
+		return x.LlmSource
+	}
+	return ""
+}
+
 type UpdateConversationReply struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Conversation  *Conversation          `protobuf:"bytes,1,opt,name=conversation,proto3" json:"conversation,omitempty"`
@@ -1011,7 +1076,7 @@ type UpdateConversationReply struct {
 
 func (x *UpdateConversationReply) Reset() {
 	*x = UpdateConversationReply{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[14]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1023,7 +1088,7 @@ func (x *UpdateConversationReply) String() string {
 func (*UpdateConversationReply) ProtoMessage() {}
 
 func (x *UpdateConversationReply) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[14]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1036,7 +1101,7 @@ func (x *UpdateConversationReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateConversationReply.ProtoReflect.Descriptor instead.
 func (*UpdateConversationReply) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{14}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *UpdateConversationReply) GetConversation() *Conversation {
@@ -1055,7 +1120,7 @@ type DeleteConversationRequest struct {
 
 func (x *DeleteConversationRequest) Reset() {
 	*x = DeleteConversationRequest{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[15]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1067,7 +1132,7 @@ func (x *DeleteConversationRequest) String() string {
 func (*DeleteConversationRequest) ProtoMessage() {}
 
 func (x *DeleteConversationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[15]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1080,7 +1145,7 @@ func (x *DeleteConversationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConversationRequest.ProtoReflect.Descriptor instead.
 func (*DeleteConversationRequest) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{15}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *DeleteConversationRequest) GetId() string {
@@ -1098,7 +1163,7 @@ type DeleteConversationReply struct {
 
 func (x *DeleteConversationReply) Reset() {
 	*x = DeleteConversationReply{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[16]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1110,7 +1175,7 @@ func (x *DeleteConversationReply) String() string {
 func (*DeleteConversationReply) ProtoMessage() {}
 
 func (x *DeleteConversationReply) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[16]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1123,7 +1188,7 @@ func (x *DeleteConversationReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteConversationReply.ProtoReflect.Descriptor instead.
 func (*DeleteConversationReply) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{16}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{17}
 }
 
 type AppendMessageRequest struct {
@@ -1143,7 +1208,7 @@ type AppendMessageRequest struct {
 
 func (x *AppendMessageRequest) Reset() {
 	*x = AppendMessageRequest{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[17]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1155,7 +1220,7 @@ func (x *AppendMessageRequest) String() string {
 func (*AppendMessageRequest) ProtoMessage() {}
 
 func (x *AppendMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[17]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1168,7 +1233,7 @@ func (x *AppendMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendMessageRequest.ProtoReflect.Descriptor instead.
 func (*AppendMessageRequest) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{17}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *AppendMessageRequest) GetId() string {
@@ -1215,7 +1280,7 @@ type AppendMessageReply struct {
 
 func (x *AppendMessageReply) Reset() {
 	*x = AppendMessageReply{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[18]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1227,7 +1292,7 @@ func (x *AppendMessageReply) String() string {
 func (*AppendMessageReply) ProtoMessage() {}
 
 func (x *AppendMessageReply) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[18]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1240,7 +1305,7 @@ func (x *AppendMessageReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AppendMessageReply.ProtoReflect.Descriptor instead.
 func (*AppendMessageReply) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{18}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *AppendMessageReply) GetMessage() *ConversationMessage {
@@ -1264,7 +1329,7 @@ type ChatRequest struct {
 
 func (x *ChatRequest) Reset() {
 	*x = ChatRequest{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[19]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1276,7 +1341,7 @@ func (x *ChatRequest) String() string {
 func (*ChatRequest) ProtoMessage() {}
 
 func (x *ChatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[19]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1289,7 +1354,7 @@ func (x *ChatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatRequest.ProtoReflect.Descriptor instead.
 func (*ChatRequest) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{19}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ChatRequest) GetId() string {
@@ -1323,7 +1388,7 @@ type ChatReply struct {
 
 func (x *ChatReply) Reset() {
 	*x = ChatReply{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[20]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1335,7 +1400,7 @@ func (x *ChatReply) String() string {
 func (*ChatReply) ProtoMessage() {}
 
 func (x *ChatReply) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[20]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1348,7 +1413,7 @@ func (x *ChatReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChatReply.ProtoReflect.Descriptor instead.
 func (*ChatReply) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{20}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ChatReply) GetUserMessage() *ConversationMessage {
@@ -1381,7 +1446,7 @@ type UploadMediaRequest struct {
 
 func (x *UploadMediaRequest) Reset() {
 	*x = UploadMediaRequest{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[21]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1393,7 +1458,7 @@ func (x *UploadMediaRequest) String() string {
 func (*UploadMediaRequest) ProtoMessage() {}
 
 func (x *UploadMediaRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[21]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1406,7 +1471,7 @@ func (x *UploadMediaRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadMediaRequest.ProtoReflect.Descriptor instead.
 func (*UploadMediaRequest) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{21}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *UploadMediaRequest) GetFile() []byte {
@@ -1432,7 +1497,7 @@ type UploadMediaReply struct {
 
 func (x *UploadMediaReply) Reset() {
 	*x = UploadMediaReply{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[22]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1444,7 +1509,7 @@ func (x *UploadMediaReply) String() string {
 func (*UploadMediaReply) ProtoMessage() {}
 
 func (x *UploadMediaReply) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[22]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1457,7 +1522,7 @@ func (x *UploadMediaReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadMediaReply.ProtoReflect.Descriptor instead.
 func (*UploadMediaReply) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{22}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *UploadMediaReply) GetAttachment() *Attachment {
@@ -1480,7 +1545,7 @@ type DebateRole struct {
 
 func (x *DebateRole) Reset() {
 	*x = DebateRole{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[23]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1492,7 +1557,7 @@ func (x *DebateRole) String() string {
 func (*DebateRole) ProtoMessage() {}
 
 func (x *DebateRole) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[23]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1505,7 +1570,7 @@ func (x *DebateRole) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DebateRole.ProtoReflect.Descriptor instead.
 func (*DebateRole) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{23}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *DebateRole) GetName() string {
@@ -1558,7 +1623,7 @@ type Debate struct {
 
 func (x *Debate) Reset() {
 	*x = Debate{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[24]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1570,7 +1635,7 @@ func (x *Debate) String() string {
 func (*Debate) ProtoMessage() {}
 
 func (x *Debate) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[24]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1583,7 +1648,7 @@ func (x *Debate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Debate.ProtoReflect.Descriptor instead.
 func (*Debate) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{24}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Debate) GetId() int64 {
@@ -1678,7 +1743,7 @@ type CreateDebateRequest struct {
 
 func (x *CreateDebateRequest) Reset() {
 	*x = CreateDebateRequest{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[25]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1690,7 +1755,7 @@ func (x *CreateDebateRequest) String() string {
 func (*CreateDebateRequest) ProtoMessage() {}
 
 func (x *CreateDebateRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[25]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1703,7 +1768,7 @@ func (x *CreateDebateRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDebateRequest.ProtoReflect.Descriptor instead.
 func (*CreateDebateRequest) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{25}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *CreateDebateRequest) GetId() string {
@@ -1750,7 +1815,7 @@ type CreateDebateReply struct {
 
 func (x *CreateDebateReply) Reset() {
 	*x = CreateDebateReply{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[26]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1762,7 +1827,7 @@ func (x *CreateDebateReply) String() string {
 func (*CreateDebateReply) ProtoMessage() {}
 
 func (x *CreateDebateReply) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[26]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1775,7 +1840,7 @@ func (x *CreateDebateReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDebateReply.ProtoReflect.Descriptor instead.
 func (*CreateDebateReply) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{26}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *CreateDebateReply) GetDebate() *Debate {
@@ -1794,7 +1859,7 @@ type GetDebateReply struct {
 
 func (x *GetDebateReply) Reset() {
 	*x = GetDebateReply{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[27]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1806,7 +1871,7 @@ func (x *GetDebateReply) String() string {
 func (*GetDebateReply) ProtoMessage() {}
 
 func (x *GetDebateReply) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[27]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1819,7 +1884,7 @@ func (x *GetDebateReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDebateReply.ProtoReflect.Descriptor instead.
 func (*GetDebateReply) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{27}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *GetDebateReply) GetDebate() *Debate {
@@ -1838,7 +1903,7 @@ type StopDebateReply struct {
 
 func (x *StopDebateReply) Reset() {
 	*x = StopDebateReply{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[28]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1850,7 +1915,7 @@ func (x *StopDebateReply) String() string {
 func (*StopDebateReply) ProtoMessage() {}
 
 func (x *StopDebateReply) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[28]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1863,7 +1928,7 @@ func (x *StopDebateReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StopDebateReply.ProtoReflect.Descriptor instead.
 func (*StopDebateReply) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{28}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *StopDebateReply) GetDebate() *Debate {
@@ -1884,7 +1949,7 @@ type AddDebateRoleRequest struct {
 
 func (x *AddDebateRoleRequest) Reset() {
 	*x = AddDebateRoleRequest{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[29]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1896,7 +1961,7 @@ func (x *AddDebateRoleRequest) String() string {
 func (*AddDebateRoleRequest) ProtoMessage() {}
 
 func (x *AddDebateRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[29]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1909,7 +1974,7 @@ func (x *AddDebateRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddDebateRoleRequest.ProtoReflect.Descriptor instead.
 func (*AddDebateRoleRequest) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{29}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *AddDebateRoleRequest) GetId() string {
@@ -1935,7 +2000,7 @@ type AddDebateRoleReply struct {
 
 func (x *AddDebateRoleReply) Reset() {
 	*x = AddDebateRoleReply{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[30]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1947,7 +2012,7 @@ func (x *AddDebateRoleReply) String() string {
 func (*AddDebateRoleReply) ProtoMessage() {}
 
 func (x *AddDebateRoleReply) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[30]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1960,7 +2025,7 @@ func (x *AddDebateRoleReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AddDebateRoleReply.ProtoReflect.Descriptor instead.
 func (*AddDebateRoleReply) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{30}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *AddDebateRoleReply) GetDebate() *Debate {
@@ -1981,7 +2046,7 @@ type RemoveDebateRoleRequest struct {
 
 func (x *RemoveDebateRoleRequest) Reset() {
 	*x = RemoveDebateRoleRequest{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[31]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1993,7 +2058,7 @@ func (x *RemoveDebateRoleRequest) String() string {
 func (*RemoveDebateRoleRequest) ProtoMessage() {}
 
 func (x *RemoveDebateRoleRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[31]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2006,7 +2071,7 @@ func (x *RemoveDebateRoleRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveDebateRoleRequest.ProtoReflect.Descriptor instead.
 func (*RemoveDebateRoleRequest) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{31}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *RemoveDebateRoleRequest) GetId() string {
@@ -2032,7 +2097,7 @@ type RemoveDebateRoleReply struct {
 
 func (x *RemoveDebateRoleReply) Reset() {
 	*x = RemoveDebateRoleReply{}
-	mi := &file_conversation_v1_conversation_proto_msgTypes[32]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2044,7 +2109,7 @@ func (x *RemoveDebateRoleReply) String() string {
 func (*RemoveDebateRoleReply) ProtoMessage() {}
 
 func (x *RemoveDebateRoleReply) ProtoReflect() protoreflect.Message {
-	mi := &file_conversation_v1_conversation_proto_msgTypes[32]
+	mi := &file_conversation_v1_conversation_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2057,7 +2122,7 @@ func (x *RemoveDebateRoleReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveDebateRoleReply.ProtoReflect.Descriptor instead.
 func (*RemoveDebateRoleReply) Descriptor() ([]byte, []int) {
-	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{32}
+	return file_conversation_v1_conversation_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *RemoveDebateRoleReply) GetDebate() *Debate {
@@ -2071,7 +2136,7 @@ var File_conversation_v1_conversation_proto protoreflect.FileDescriptor
 
 const file_conversation_v1_conversation_proto_rawDesc = "" +
 	"\n" +
-	"\"conversation/v1/conversation.proto\x12\x0fconversation.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\x96\x02\n" +
+	"\"conversation/v1/conversation.proto\x12\x0fconversation.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\xb6\x02\n" +
 	"\fConversation\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x12\x1c\n" +
@@ -2087,7 +2152,11 @@ const file_conversation_v1_conversation_proto_rawDesc = "" +
 	"\n" +
 	"has_debate\x18\b \x01(\bR\n" +
 	"has_debate\x12\x18\n" +
-	"\auser_id\x18\t \x01(\tR\auser_id\"\xa4\x02\n" +
+	"\auser_id\x18\t \x01(\tR\auser_id\x12\x1e\n" +
+	"\n" +
+	"llm_source\x18\n" +
+	" \x01(\tR\n" +
+	"llm_source\"\xa4\x02\n" +
 	"\x13ConversationMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x03R\x02id\x12(\n" +
 	"\x0fconversation_id\x18\x02 \x01(\tR\x0fconversation_id\x12\x12\n" +
@@ -2152,7 +2221,12 @@ const file_conversation_v1_conversation_proto_rawDesc = "" +
 	"\bhas_more\x18\x02 \x01(\bR\bhas_more\"F\n" +
 	"\x19UpdateConversationRequest\x12\x13\n" +
 	"\x02id\x18\x01 \x01(\tB\x03\xe0A\x02R\x02id\x12\x14\n" +
-	"\x05title\x18\x02 \x01(\tR\x05title\"\\\n" +
+	"\x05title\x18\x02 \x01(\tR\x05title\"P\n" +
+	"\x19SetConversationLLMRequest\x12\x13\n" +
+	"\x02id\x18\x01 \x01(\tB\x03\xe0A\x02R\x02id\x12\x1e\n" +
+	"\n" +
+	"llm_source\x18\x02 \x01(\tR\n" +
+	"llm_source\"\\\n" +
 	"\x17UpdateConversationReply\x12A\n" +
 	"\fconversation\x18\x01 \x01(\v2\x1d.conversation.v1.ConversationR\fconversation\"0\n" +
 	"\x19DeleteConversationRequest\x12\x13\n" +
@@ -2228,13 +2302,14 @@ const file_conversation_v1_conversation_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\tB\x03\xe0A\x02R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"H\n" +
 	"\x15RemoveDebateRoleReply\x12/\n" +
-	"\x06debate\x18\x01 \x01(\v2\x17.conversation.v1.DebateR\x06debate2\xd2\x11\n" +
+	"\x06debate\x18\x01 \x01(\v2\x17.conversation.v1.DebateR\x06debate2\xe7\x12\n" +
 	"\x13ConversationService\x12\x89\x01\n" +
 	"\x12CreateConversation\x12*.conversation.v1.CreateConversationRequest\x1a(.conversation.v1.CreateConversationReply\"\x1d\x82\xd3\xe4\x93\x02\x17:\x01*\"\x12/api/conversations\x12\x83\x01\n" +
 	"\x11ListConversations\x12).conversation.v1.ListConversationsRequest\x1a'.conversation.v1.ListConversationsReply\"\x1a\x82\xd3\xe4\x93\x02\x14\x12\x12/api/conversations\x12\x82\x01\n" +
 	"\x0fGetConversation\x12'.conversation.v1.GetConversationRequest\x1a%.conversation.v1.GetConversationReply\"\x1f\x82\xd3\xe4\x93\x02\x19\x12\x17/api/conversations/{id}\x12\x82\x01\n" +
 	"\fListMessages\x12$.conversation.v1.ListMessagesRequest\x1a\".conversation.v1.ListMessagesReply\"(\x82\xd3\xe4\x93\x02\"\x12 /api/conversations/{id}/messages\x12\x8e\x01\n" +
-	"\x12UpdateConversation\x12*.conversation.v1.UpdateConversationRequest\x1a(.conversation.v1.UpdateConversationReply\"\"\x82\xd3\xe4\x93\x02\x1c:\x01*\x1a\x17/api/conversations/{id}\x12\x8b\x01\n" +
+	"\x12UpdateConversation\x12*.conversation.v1.UpdateConversationRequest\x1a(.conversation.v1.UpdateConversationReply\"\"\x82\xd3\xe4\x93\x02\x1c:\x01*\x1a\x17/api/conversations/{id}\x12\x92\x01\n" +
+	"\x12SetConversationLLM\x12*.conversation.v1.SetConversationLLMRequest\x1a(.conversation.v1.UpdateConversationReply\"&\x82\xd3\xe4\x93\x02 :\x01*\x1a\x1b/api/conversations/{id}/llm\x12\x8b\x01\n" +
 	"\x12DeleteConversation\x12*.conversation.v1.DeleteConversationRequest\x1a(.conversation.v1.DeleteConversationReply\"\x1f\x82\xd3\xe4\x93\x02\x19*\x17/api/conversations/{id}\x12\x88\x01\n" +
 	"\rAppendMessage\x12%.conversation.v1.AppendMessageRequest\x1a#.conversation.v1.AppendMessageReply\"+\x82\xd3\xe4\x93\x02%:\x01*\" /api/conversations/{id}/messages\x12i\n" +
 	"\x04Chat\x12\x1c.conversation.v1.ChatRequest\x1a\x1a.conversation.v1.ChatReply\"'\x82\xd3\xe4\x93\x02!:\x01*\"\x1c/api/conversations/{id}/chat\x12}\n" +
@@ -2260,7 +2335,7 @@ func file_conversation_v1_conversation_proto_rawDescGZIP() []byte {
 	return file_conversation_v1_conversation_proto_rawDescData
 }
 
-var file_conversation_v1_conversation_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_conversation_v1_conversation_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_conversation_v1_conversation_proto_goTypes = []any{
 	(*Conversation)(nil),              // 0: conversation.v1.Conversation
 	(*ConversationMessage)(nil),       // 1: conversation.v1.ConversationMessage
@@ -2276,25 +2351,26 @@ var file_conversation_v1_conversation_proto_goTypes = []any{
 	(*ListMessagesRequest)(nil),       // 11: conversation.v1.ListMessagesRequest
 	(*ListMessagesReply)(nil),         // 12: conversation.v1.ListMessagesReply
 	(*UpdateConversationRequest)(nil), // 13: conversation.v1.UpdateConversationRequest
-	(*UpdateConversationReply)(nil),   // 14: conversation.v1.UpdateConversationReply
-	(*DeleteConversationRequest)(nil), // 15: conversation.v1.DeleteConversationRequest
-	(*DeleteConversationReply)(nil),   // 16: conversation.v1.DeleteConversationReply
-	(*AppendMessageRequest)(nil),      // 17: conversation.v1.AppendMessageRequest
-	(*AppendMessageReply)(nil),        // 18: conversation.v1.AppendMessageReply
-	(*ChatRequest)(nil),               // 19: conversation.v1.ChatRequest
-	(*ChatReply)(nil),                 // 20: conversation.v1.ChatReply
-	(*UploadMediaRequest)(nil),        // 21: conversation.v1.UploadMediaRequest
-	(*UploadMediaReply)(nil),          // 22: conversation.v1.UploadMediaReply
-	(*DebateRole)(nil),                // 23: conversation.v1.DebateRole
-	(*Debate)(nil),                    // 24: conversation.v1.Debate
-	(*CreateDebateRequest)(nil),       // 25: conversation.v1.CreateDebateRequest
-	(*CreateDebateReply)(nil),         // 26: conversation.v1.CreateDebateReply
-	(*GetDebateReply)(nil),            // 27: conversation.v1.GetDebateReply
-	(*StopDebateReply)(nil),           // 28: conversation.v1.StopDebateReply
-	(*AddDebateRoleRequest)(nil),      // 29: conversation.v1.AddDebateRoleRequest
-	(*AddDebateRoleReply)(nil),        // 30: conversation.v1.AddDebateRoleReply
-	(*RemoveDebateRoleRequest)(nil),   // 31: conversation.v1.RemoveDebateRoleRequest
-	(*RemoveDebateRoleReply)(nil),     // 32: conversation.v1.RemoveDebateRoleReply
+	(*SetConversationLLMRequest)(nil), // 14: conversation.v1.SetConversationLLMRequest
+	(*UpdateConversationReply)(nil),   // 15: conversation.v1.UpdateConversationReply
+	(*DeleteConversationRequest)(nil), // 16: conversation.v1.DeleteConversationRequest
+	(*DeleteConversationReply)(nil),   // 17: conversation.v1.DeleteConversationReply
+	(*AppendMessageRequest)(nil),      // 18: conversation.v1.AppendMessageRequest
+	(*AppendMessageReply)(nil),        // 19: conversation.v1.AppendMessageReply
+	(*ChatRequest)(nil),               // 20: conversation.v1.ChatRequest
+	(*ChatReply)(nil),                 // 21: conversation.v1.ChatReply
+	(*UploadMediaRequest)(nil),        // 22: conversation.v1.UploadMediaRequest
+	(*UploadMediaReply)(nil),          // 23: conversation.v1.UploadMediaReply
+	(*DebateRole)(nil),                // 24: conversation.v1.DebateRole
+	(*Debate)(nil),                    // 25: conversation.v1.Debate
+	(*CreateDebateRequest)(nil),       // 26: conversation.v1.CreateDebateRequest
+	(*CreateDebateReply)(nil),         // 27: conversation.v1.CreateDebateReply
+	(*GetDebateReply)(nil),            // 28: conversation.v1.GetDebateReply
+	(*StopDebateReply)(nil),           // 29: conversation.v1.StopDebateReply
+	(*AddDebateRoleRequest)(nil),      // 30: conversation.v1.AddDebateRoleRequest
+	(*AddDebateRoleReply)(nil),        // 31: conversation.v1.AddDebateRoleReply
+	(*RemoveDebateRoleRequest)(nil),   // 32: conversation.v1.RemoveDebateRoleRequest
+	(*RemoveDebateRoleReply)(nil),     // 33: conversation.v1.RemoveDebateRoleReply
 }
 var file_conversation_v1_conversation_proto_depIdxs = []int32{
 	2,  // 0: conversation.v1.ConversationMessage.attachments:type_name -> conversation.v1.Attachment
@@ -2311,48 +2387,50 @@ var file_conversation_v1_conversation_proto_depIdxs = []int32{
 	1,  // 11: conversation.v1.ChatReply.user_message:type_name -> conversation.v1.ConversationMessage
 	1,  // 12: conversation.v1.ChatReply.assistant_message:type_name -> conversation.v1.ConversationMessage
 	2,  // 13: conversation.v1.UploadMediaReply.attachment:type_name -> conversation.v1.Attachment
-	23, // 14: conversation.v1.Debate.roles:type_name -> conversation.v1.DebateRole
-	23, // 15: conversation.v1.CreateDebateRequest.roles:type_name -> conversation.v1.DebateRole
-	24, // 16: conversation.v1.CreateDebateReply.debate:type_name -> conversation.v1.Debate
-	24, // 17: conversation.v1.GetDebateReply.debate:type_name -> conversation.v1.Debate
-	24, // 18: conversation.v1.StopDebateReply.debate:type_name -> conversation.v1.Debate
-	23, // 19: conversation.v1.AddDebateRoleRequest.role:type_name -> conversation.v1.DebateRole
-	24, // 20: conversation.v1.AddDebateRoleReply.debate:type_name -> conversation.v1.Debate
-	24, // 21: conversation.v1.RemoveDebateRoleReply.debate:type_name -> conversation.v1.Debate
+	24, // 14: conversation.v1.Debate.roles:type_name -> conversation.v1.DebateRole
+	24, // 15: conversation.v1.CreateDebateRequest.roles:type_name -> conversation.v1.DebateRole
+	25, // 16: conversation.v1.CreateDebateReply.debate:type_name -> conversation.v1.Debate
+	25, // 17: conversation.v1.GetDebateReply.debate:type_name -> conversation.v1.Debate
+	25, // 18: conversation.v1.StopDebateReply.debate:type_name -> conversation.v1.Debate
+	24, // 19: conversation.v1.AddDebateRoleRequest.role:type_name -> conversation.v1.DebateRole
+	25, // 20: conversation.v1.AddDebateRoleReply.debate:type_name -> conversation.v1.Debate
+	25, // 21: conversation.v1.RemoveDebateRoleReply.debate:type_name -> conversation.v1.Debate
 	3,  // 22: conversation.v1.ConversationService.CreateConversation:input_type -> conversation.v1.CreateConversationRequest
 	7,  // 23: conversation.v1.ConversationService.ListConversations:input_type -> conversation.v1.ListConversationsRequest
 	9,  // 24: conversation.v1.ConversationService.GetConversation:input_type -> conversation.v1.GetConversationRequest
 	11, // 25: conversation.v1.ConversationService.ListMessages:input_type -> conversation.v1.ListMessagesRequest
 	13, // 26: conversation.v1.ConversationService.UpdateConversation:input_type -> conversation.v1.UpdateConversationRequest
-	15, // 27: conversation.v1.ConversationService.DeleteConversation:input_type -> conversation.v1.DeleteConversationRequest
-	17, // 28: conversation.v1.ConversationService.AppendMessage:input_type -> conversation.v1.AppendMessageRequest
-	19, // 29: conversation.v1.ConversationService.Chat:input_type -> conversation.v1.ChatRequest
-	21, // 30: conversation.v1.ConversationService.UploadMedia:input_type -> conversation.v1.UploadMediaRequest
-	25, // 31: conversation.v1.ConversationService.CreateDebate:input_type -> conversation.v1.CreateDebateRequest
-	9,  // 32: conversation.v1.ConversationService.GetCurrentDebate:input_type -> conversation.v1.GetConversationRequest
-	9,  // 33: conversation.v1.ConversationService.StopDebate:input_type -> conversation.v1.GetConversationRequest
-	9,  // 34: conversation.v1.ConversationService.PauseDebate:input_type -> conversation.v1.GetConversationRequest
-	9,  // 35: conversation.v1.ConversationService.ResumeDebate:input_type -> conversation.v1.GetConversationRequest
-	29, // 36: conversation.v1.ConversationService.AddDebateRole:input_type -> conversation.v1.AddDebateRoleRequest
-	31, // 37: conversation.v1.ConversationService.RemoveDebateRole:input_type -> conversation.v1.RemoveDebateRoleRequest
-	6,  // 38: conversation.v1.ConversationService.CreateConversation:output_type -> conversation.v1.CreateConversationReply
-	8,  // 39: conversation.v1.ConversationService.ListConversations:output_type -> conversation.v1.ListConversationsReply
-	10, // 40: conversation.v1.ConversationService.GetConversation:output_type -> conversation.v1.GetConversationReply
-	12, // 41: conversation.v1.ConversationService.ListMessages:output_type -> conversation.v1.ListMessagesReply
-	14, // 42: conversation.v1.ConversationService.UpdateConversation:output_type -> conversation.v1.UpdateConversationReply
-	16, // 43: conversation.v1.ConversationService.DeleteConversation:output_type -> conversation.v1.DeleteConversationReply
-	18, // 44: conversation.v1.ConversationService.AppendMessage:output_type -> conversation.v1.AppendMessageReply
-	20, // 45: conversation.v1.ConversationService.Chat:output_type -> conversation.v1.ChatReply
-	22, // 46: conversation.v1.ConversationService.UploadMedia:output_type -> conversation.v1.UploadMediaReply
-	26, // 47: conversation.v1.ConversationService.CreateDebate:output_type -> conversation.v1.CreateDebateReply
-	27, // 48: conversation.v1.ConversationService.GetCurrentDebate:output_type -> conversation.v1.GetDebateReply
-	28, // 49: conversation.v1.ConversationService.StopDebate:output_type -> conversation.v1.StopDebateReply
-	28, // 50: conversation.v1.ConversationService.PauseDebate:output_type -> conversation.v1.StopDebateReply
-	28, // 51: conversation.v1.ConversationService.ResumeDebate:output_type -> conversation.v1.StopDebateReply
-	30, // 52: conversation.v1.ConversationService.AddDebateRole:output_type -> conversation.v1.AddDebateRoleReply
-	32, // 53: conversation.v1.ConversationService.RemoveDebateRole:output_type -> conversation.v1.RemoveDebateRoleReply
-	38, // [38:54] is the sub-list for method output_type
-	22, // [22:38] is the sub-list for method input_type
+	14, // 27: conversation.v1.ConversationService.SetConversationLLM:input_type -> conversation.v1.SetConversationLLMRequest
+	16, // 28: conversation.v1.ConversationService.DeleteConversation:input_type -> conversation.v1.DeleteConversationRequest
+	18, // 29: conversation.v1.ConversationService.AppendMessage:input_type -> conversation.v1.AppendMessageRequest
+	20, // 30: conversation.v1.ConversationService.Chat:input_type -> conversation.v1.ChatRequest
+	22, // 31: conversation.v1.ConversationService.UploadMedia:input_type -> conversation.v1.UploadMediaRequest
+	26, // 32: conversation.v1.ConversationService.CreateDebate:input_type -> conversation.v1.CreateDebateRequest
+	9,  // 33: conversation.v1.ConversationService.GetCurrentDebate:input_type -> conversation.v1.GetConversationRequest
+	9,  // 34: conversation.v1.ConversationService.StopDebate:input_type -> conversation.v1.GetConversationRequest
+	9,  // 35: conversation.v1.ConversationService.PauseDebate:input_type -> conversation.v1.GetConversationRequest
+	9,  // 36: conversation.v1.ConversationService.ResumeDebate:input_type -> conversation.v1.GetConversationRequest
+	30, // 37: conversation.v1.ConversationService.AddDebateRole:input_type -> conversation.v1.AddDebateRoleRequest
+	32, // 38: conversation.v1.ConversationService.RemoveDebateRole:input_type -> conversation.v1.RemoveDebateRoleRequest
+	6,  // 39: conversation.v1.ConversationService.CreateConversation:output_type -> conversation.v1.CreateConversationReply
+	8,  // 40: conversation.v1.ConversationService.ListConversations:output_type -> conversation.v1.ListConversationsReply
+	10, // 41: conversation.v1.ConversationService.GetConversation:output_type -> conversation.v1.GetConversationReply
+	12, // 42: conversation.v1.ConversationService.ListMessages:output_type -> conversation.v1.ListMessagesReply
+	15, // 43: conversation.v1.ConversationService.UpdateConversation:output_type -> conversation.v1.UpdateConversationReply
+	15, // 44: conversation.v1.ConversationService.SetConversationLLM:output_type -> conversation.v1.UpdateConversationReply
+	17, // 45: conversation.v1.ConversationService.DeleteConversation:output_type -> conversation.v1.DeleteConversationReply
+	19, // 46: conversation.v1.ConversationService.AppendMessage:output_type -> conversation.v1.AppendMessageReply
+	21, // 47: conversation.v1.ConversationService.Chat:output_type -> conversation.v1.ChatReply
+	23, // 48: conversation.v1.ConversationService.UploadMedia:output_type -> conversation.v1.UploadMediaReply
+	27, // 49: conversation.v1.ConversationService.CreateDebate:output_type -> conversation.v1.CreateDebateReply
+	28, // 50: conversation.v1.ConversationService.GetCurrentDebate:output_type -> conversation.v1.GetDebateReply
+	29, // 51: conversation.v1.ConversationService.StopDebate:output_type -> conversation.v1.StopDebateReply
+	29, // 52: conversation.v1.ConversationService.PauseDebate:output_type -> conversation.v1.StopDebateReply
+	29, // 53: conversation.v1.ConversationService.ResumeDebate:output_type -> conversation.v1.StopDebateReply
+	31, // 54: conversation.v1.ConversationService.AddDebateRole:output_type -> conversation.v1.AddDebateRoleReply
+	33, // 55: conversation.v1.ConversationService.RemoveDebateRole:output_type -> conversation.v1.RemoveDebateRoleReply
+	39, // [39:56] is the sub-list for method output_type
+	22, // [22:39] is the sub-list for method input_type
 	22, // [22:22] is the sub-list for extension type_name
 	22, // [22:22] is the sub-list for extension extendee
 	0,  // [0:22] is the sub-list for field type_name
@@ -2369,7 +2447,7 @@ func file_conversation_v1_conversation_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_conversation_v1_conversation_proto_rawDesc), len(file_conversation_v1_conversation_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   33,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

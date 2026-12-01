@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import Sidebar from './components/Sidebar.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Knowledge from './pages/Knowledge.jsx';
-import Admin from './pages/Admin.jsx';
 import Prompts from './pages/Prompts.jsx';
 import Memory from './pages/Memory.jsx';
 import LLM from './pages/LLM.jsx';
@@ -165,11 +164,6 @@ const PAGES = {
     desc: '多角色自主辩论会话：你只给议题和人设，角色按立场自主交锋，可随时叫停、引导、增减角色，结束后中立汇总',
     component: Chats,
   },
-  admin: {
-    title: '文档与系统',
-    desc: '管理已入库文档，查看连接配置与接口契约',
-    component: Admin,
-  },
   tenants: {
     title: '租户管理',
     desc: '多租户隔离域：租户键即 tenant_id，创建后不可改；public 是内置租户，不可删除',
@@ -205,7 +199,7 @@ function pageFromHash() {
 export default function App() {
   const [page, setPage] = useState(pageFromHash);
   const [health, setHealth] = useState('checking');
-  const [refreshTick] = useState(0);
+  const [refreshTick, setRefreshTick] = useState(0);
   // 认证探测：pending=查询中，ok=已登录（或后端未启用认证），need=需要登录。
   // 未开启认证时 /api/auth/me 返回开发态身份，同样落在 ok。
   const [authState, setAuthState] = useState('pending');

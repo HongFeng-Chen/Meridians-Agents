@@ -30,6 +30,7 @@ const OperationConversationServiceListMessages = "/conversation.v1.ConversationS
 const OperationConversationServicePauseDebate = "/conversation.v1.ConversationService/PauseDebate"
 const OperationConversationServiceRemoveDebateRole = "/conversation.v1.ConversationService/RemoveDebateRole"
 const OperationConversationServiceResumeDebate = "/conversation.v1.ConversationService/ResumeDebate"
+const OperationConversationServiceSetConversationLLM = "/conversation.v1.ConversationService/SetConversationLLM"
 const OperationConversationServiceStopDebate = "/conversation.v1.ConversationService/StopDebate"
 const OperationConversationServiceUpdateConversation = "/conversation.v1.ConversationService/UpdateConversation"
 const OperationConversationServiceUploadMedia = "/conversation.v1.ConversationService/UploadMedia"
@@ -64,6 +65,9 @@ type ConversationServiceHTTPServer interface {
 	RemoveDebateRole(context.Context, *RemoveDebateRoleRequest) (*RemoveDebateRoleReply, error)
 	// ResumeDebate ResumeDebate 恢复已暂停的辩论。
 	ResumeDebate(context.Context, *GetConversationRequest) (*StopDebateReply, error)
+	// SetConversationLLM SetConversationLLM 设置会话级默认 LLM 数据源（空串 = 恢复全局默认）。
+	// 只影响本会话的对话编排；Agent 任务与全局数据源配置不受影响。
+	SetConversationLLM(context.Context, *SetConversationLLMRequest) (*UpdateConversationReply, error)
 	// StopDebate StopDebate 请求停止辩论（当前发言结束后收尾汇总）。
 	StopDebate(context.Context, *GetConversationRequest) (*StopDebateReply, error)
 	// UpdateConversation UpdateConversation 重命名会话。
@@ -80,6 +84,7 @@ func RegisterConversationServiceHTTPServer(s *http.Server, srv ConversationServi
 	r.Handle("GET", "/api/conversations/{id}", _ConversationService_GetConversation0_HTTP_Handler(srv))
 	r.Handle("GET", "/api/conversations/{id}/messages", _ConversationService_ListMessages0_HTTP_Handler(srv))
 	r.Handle("PUT", "/api/conversations/{id}", _ConversationService_UpdateConversation0_HTTP_Handler(srv))
+	r.Handle("PUT", "/api/conversations/{id}/llm", _ConversationService_SetConversationLLM0_HTTP_Handler(srv))
 	r.Handle("DELETE", "/api/conversations/{id}", _ConversationService_DeleteConversation0_HTTP_Handler(srv))
 	r.Handle("POST", "/api/conversations/{id}/messages", _ConversationService_AppendMessage0_HTTP_Handler(srv))
 	r.Handle("POST", "/api/conversations/{id}/chat", _ConversationService_Chat0_HTTP_Handler(srv))
@@ -187,6 +192,28 @@ func _ConversationService_UpdateConversation0_HTTP_Handler(srv ConversationServi
 		http.SetOperation(ctx, OperationConversationServiceUpdateConversation)
 		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
 			return srv.UpdateConversation(ctx, req.(*UpdateConversationRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*UpdateConversationReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _ConversationService_SetConversationLLM0_HTTP_Handler(srv ConversationServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in SetConversationLLMRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindVars(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationConversationServiceSetConversationLLM)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.SetConversationLLM(ctx, req.(*SetConversationLLMRequest))
 		})
 		out, err := h(ctx, &in)
 		if err != nil {
@@ -469,6 +496,9 @@ type ConversationServiceHTTPClient interface {
 	RemoveDebateRole(ctx context.Context, req *RemoveDebateRoleRequest, opts ...http.CallOption) (rsp *RemoveDebateRoleReply, err error)
 	// ResumeDebate ResumeDebate 恢复已暂停的辩论。
 	ResumeDebate(ctx context.Context, req *GetConversationRequest, opts ...http.CallOption) (rsp *StopDebateReply, err error)
+	// SetConversationLLM SetConversationLLM 设置会话级默认 LLM 数据源（空串 = 恢复全局默认）。
+	// 只影响本会话的对话编排；Agent 任务与全局数据源配置不受影响。
+	SetConversationLLM(ctx context.Context, req *SetConversationLLMRequest, opts ...http.CallOption) (rsp *UpdateConversationReply, err error)
 	// StopDebate StopDebate 请求停止辩论（当前发言结束后收尾汇总）。
 	StopDebate(ctx context.Context, req *GetConversationRequest, opts ...http.CallOption) (rsp *StopDebateReply, err error)
 	// UpdateConversation UpdateConversation 重命名会话。
@@ -710,6 +740,25 @@ func (c *ConversationServiceHTTPClientImpl) ResumeDebate(ctx context.Context, in
 		http.PathTemplate(pattern),
 	}, opts...)
 	err := c.cc.Invoke(ctx, "POST", path, nil, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SetConversationLLM SetConversationLLM 设置会话级默认 LLM 数据源（空串 = 恢复全局默认）。
+// 只影响本会话的对话编排；Agent 任务与全局数据源配置不受影响。
+func (c *ConversationServiceHTTPClientImpl) SetConversationLLM(ctx context.Context, in *SetConversationLLMRequest, opts ...http.CallOption) (*UpdateConversationReply, error) {
+	var out UpdateConversationReply
+	pattern := "/api/conversations/{id}/llm"
+	path := http.BuildPath(pattern, in)
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.ContentType("application/protojson"),
+		http.Operation(OperationConversationServiceSetConversationLLM),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "PUT", path, in, &out, opts...)
 	if err != nil {
 		return nil, err
 	}

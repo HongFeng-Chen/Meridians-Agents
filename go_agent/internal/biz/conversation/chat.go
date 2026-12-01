@@ -95,7 +95,7 @@ func (u *UseCase) Chat(ctx context.Context, id, content string, atts []Attachmen
 		return nil, nil, err
 	}
 
-	answer, meta := u.orchestrate(ctx, conv.ID, content, atts)
+	answer, meta := u.orchestrate(ctx, conv.ID, content, atts, conv.LLMSource)
 	metaJSON := ""
 	if len(meta) > 0 {
 		b, _ := json.Marshal(meta)
@@ -108,9 +108,15 @@ func (u *UseCase) Chat(ctx context.Context, id, content string, atts []Attachmen
 	return userMsg, assistantMsg, nil
 }
 
-// orchestrate 上下文召回 + LLM 工具循环，返回最终回复与链路 meta
-func (u *UseCase) orchestrate(ctx context.Context, convID, content string, atts []Attachment) (string, map[string]any) {
+// orchestrate 上下文召回 + LLM 工具循环，返回最终回复与链路 meta。
+// llmSource 为会话级默认数据源（空 = 跟随全局默认链路）：
+// 仅作为本次调用的路由参数传入 LLM Manager，不修改任何全局数据源配置；
+// Agent 任务仍按各自 Agent 定义的数据源执行。
+func (u *UseCase) orchestrate(ctx context.Context, convID, content string, atts []Attachment, llmSource string) (string, map[string]any) {
 	meta := map[string]any{"op": "chat"}
+	if src := strings.TrimSpace(llmSource); src != "" {
+		meta["llm_source"] = src
+	}
 	if n := attachmentMeta(atts); n != nil {
 		meta["attachments"] = n
 	}
@@ -128,7 +134,7 @@ func (u *UseCase) orchestrate(ctx context.Context, convID, content string, atts 
 	agents, mcps := u.toolCatalog(ctx)
 	if len(agents)+len(mcps) == 0 {
 		// 没有任何工具：单轮直答
-		out, err := u.chatLLM(ctx, u.chatSystem("", blocks), u.historyBlock(ctx, convID, content), atts)
+		out, err := u.chatLLM(ctx, llmSource, u.chatSystem("", blocks), u.historyBlock(ctx, convID, content), atts)
 		if err != nil {
 			return u.failAnswer(err), map[string]any{"op": "chat", "ok": false, "error": err.Error()}
 		}
@@ -150,7 +156,7 @@ func (u *UseCase) orchestrate(ctx context.Context, convID, content string, atts 
 		}
 		userPayload += "\n请根据以上信息输出严格 JSON：需要更多信息就调用工具，已足够则输出 final。"
 
-		out, err := u.chatLLM(ctx, system, userPayload, atts)
+		out, err := u.chatLLM(ctx, llmSource, system, userPayload, atts)
 		if err != nil {
 			return u.failAnswer(err), metaWithTurn(meta, toolsUsed, turn, true, err.Error())
 		}
@@ -180,7 +186,7 @@ func (u *UseCase) orchestrate(ctx context.Context, convID, content string, atts 
 			userPayload += "\n## 工具观察\n" + ob
 		}
 		userPayload += "\n已达最大轮数，请立即输出 final。"
-		out, err := u.chatLLM(ctx, system, userPayload, atts)
+		out, err := u.chatLLM(ctx, llmSource, system, userPayload, atts)
 		if err != nil {
 			return u.failAnswer(err), metaWithTurn(meta, toolsUsed, chatMaxTurns, true, err.Error())
 		}
@@ -617,18 +623,22 @@ const (
 	chatMaxImages = 4
 )
 
-// chatLLM 带图/纯文本自适应调用：有图片附件走 ChatVision（模型不支持时
-// Manager 内部自动降级纯文本），否则走普通 Chat。
-func (u *UseCase) chatLLM(ctx context.Context, system, user string, atts []Attachment) (string, error) {
+// chatLLM 会话默认模型自适应调用：有图片附件走带图调用（模型不支持时
+// Manager 内部自动降级纯文本），否则走普通文本调用。
+// source 为会话级默认数据源名（空 = 全局默认链路）：只影响本次调用的
+// 数据源选择，命中失败自动回退默认链路，不修改全局配置。
+func (u *UseCase) chatLLM(ctx context.Context, source, system, user string, atts []Attachment) (string, error) {
 	images, err := imageDataURIs(atts)
 	if err != nil {
 		// 图片读盘失败不阻塞对话：退化为纯文本，附件以文字说明参与
 		images = nil
 	}
-	if len(images) == 0 {
-		return u.deps.LLM.Chat(ctx, system, user)
-	}
-	return u.deps.LLM.ChatVision(ctx, system, user, images)
+	return u.deps.LLM.ChatOpts(ctx, llm.ChatOptions{
+		Source: strings.TrimSpace(source),
+		System: system,
+		User:   user,
+		Images: images,
+	})
 }
 
 // imageDataURIs 把图片附件读成 data URI（OpenAI 兼容 image_url 格式）。

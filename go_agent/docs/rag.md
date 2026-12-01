@@ -56,7 +56,9 @@
 | DELETE | `/api/admin/docs?doc_id=x` | 删除文档（向量+图谱+元数据+缓存） |
 | GET | `/api/formats` | 支持的文件格式 |
 | POST | `/api/extract` | 上传文件仅解析，不入库 |
-| POST | `/api/upload?mode=rag\|graph` | 上传并入库 |
+| POST | `/api/upload?mode=rag\|graph\|both` | 上传并入库 |
+| POST | `/api/ingest-url` | `{url,doc_id,source,mode,space_id}` 抓取网页正文并入库（受出站策略约束） |
+| GET | `/api/docs/{doc_id}/content` | 文档详情：原文分块 + 图谱实体/关系（`limit` 默认 100） |
 | * | `/api/prompts/**` | 提示词模板与版本管理，见 [prompt.md](./prompt.md) |
 
 ## 运行
@@ -109,6 +111,81 @@ curl -s -XPOST localhost:8000/api/query  -d '{"question":"Milvus 支持什么检
   图谱这一步失败只写 `graph_warning`，不阻断删除。
 - **测试**：`rag_test.go`（分流/去重/删除/统计/重复入库清旧）、`tenant_test.go`（跨租户）、
   `graphrag/ingest_test.go`（旧引用先摘后写、他人引用不误删）。
+
+## 2026-11 第二批变更：双索引、补索引、进度与原文
+
+第二批围绕「一篇文档、两种索引」补齐了可观测与可修复性，读代码时以本节为准：
+
+### 1）`mode` 三态：`rag` / `graph` / `both`
+
+- `both`：同一篇文档同时写向量与图谱，**顺序固定为先向量后图谱**——向量快、失败面小，
+  先让文档「可检索」；图谱抽取要多次调 LLM，放后面即使失败也不拖累已可用的向量索引。
+- 两个分支都不做「模式切换清理」：另一侧产物马上会被重写，删了纯属浪费。
+- 非法 `mode`（非三态之一）直接报错，不再静默落成向量索引。
+
+### 2）双索引部分成功 → 降级为「仅向量」，而不是整篇判失败
+
+图谱抽取失败但向量已写入时：
+
+- `mode` 落 `rag`、`status=ready`，保留已经可检索的向量索引；
+- 入参返回 `graph_error`（proto field 11）说明失败原因，前端列表仍显示「就绪」并给出「补图谱」入口；
+- `checksum` 按**有效模式**（降级后的 `rag`）重算，避免下次入库被误判为「内容未变」而跳过；
+- 原文照常落库，保证「补图谱 / 补向量」都有原文可用。
+
+### 3）原文落库：`rag_doc_texts` 表（`DocumentTextStore`）
+
+入库时把**清洗后的正文**写入 `rag_doc_texts`（`doc_id` 主键，`longtext`）。
+原因是 Milvus 里只有分块，仅图谱文档没有分块可取——没有原文就永远补不了向量。
+仓储接口是 `DocumentTextStore`（`SaveText` / `LoadText`），`Rag` 用类型断言可选启用。
+
+### 4）文档详情：`DocContent` + `DocGraph`
+
+`GET /api/docs/{doc_id}/content` 一次返回两组数据：
+
+- `chunks`：按 `doc_id` 过滤 Milvus 的分块（与检索命中的是同一份数据，弹层里看到的片段保证与问答引用一致）；
+- `graph_entities` / `graph_relations`：`graphrag.Service.DocGraph` 按 `chunk_refs` 前缀（`docID#`）
+  全量扫描实体与关系，客户端过滤出本文档贡献的子图（名称 / 类型 / 引用数 / 边）。
+
+两者都过同一道可见性闸（`visibleDocIDs`）；`mode` 不含图谱时返回空集而不报错，由前端给「缺失」空态。
+
+### 5）索引同步：`POST /api/v2/spaces/documents/sync-index`
+
+幂等入口，缺哪种补哪种，补齐后升级 `both`：
+
+| 现状 | 动作 | 原文来源 |
+| --- | --- | --- |
+| `rag` | 补图谱 | Milvus 分块按 `chunk_idx` 排序后重建原文（上限 1 万块） |
+| `graph` | 补向量 | `rag_doc_texts` 里入库时保存的原文，重放分块 |
+| `both` | 直接返回 `deduped=true` | — |
+
+- 失败不改文档状态（缺的还是缺），可重试；权限同覆盖入库（`CanWriteDoc`），`status≠ready` 拒绝；
+- 仅图谱文档若原文未落库（本功能上线前入库的），会明确提示「删除后重新入库」。
+
+### 6）入库进度：进程内进度中心 + 轮询
+
+- `progress.go` 维护 `map[progress_id]IngestProgress`，`WithIngestProgress(ctx,id)` 绑进上下文，
+  各阶段 `ReportProgress(ctx, step, detail)` 上报；`FinishIngestProgress` 统一收尾
+  （失败时**保留失败阶段**，前端据此把该步骤标红）。
+- 阶段标识：`fetch / parse / clean / chunk / embed / milvus / graph / done / error`。
+- 入库是同步 RPC，前端自生成 `progress_id`，请求期间轮询 `GET /api/v2/ingest-progress?id=`（约 700ms）。
+- 单实例天然一致；多实例需换 Redis（结构已按 key-value 预留）。超过 1024 条会清理已完成的旧条目。
+
+### 7）在线 URL 导入：`IngestUrl`
+
+`POST /api/ingest-url`（v1/v2 均可用，v2 额外上报进度）：
+
+- 出站与 MCP 代理同一道闸：URL 预校验（scheme/port/主机）+ Dial 阶段 IP 复检 + 重定向校验，
+  私网地址需进白名单；抓取 20s 超时、10MB 上限；
+- `htmlToText` 极简清洗：整段删 `script/style/noscript/svg/template/head` 与注释 → 块级标签转换行 →
+  行内标签剥除 → 实体解码 → 逐行压空格、连续空行最多一个；
+- 标题（`<title>`）作为默认 `source`，之后走与文件导入完全相同的 `IngestDocument`。
+
+### 8）空间内文档管理与排序
+
+- `PATCH /api/v2/spaces/documents`：行级移动（改 `space_id`，写权限校验）；
+- `PATCH /api/v2/spaces/reorder`：同父兄弟按 `ordered_ids` 整体重排（`spaces.sort_order`，
+  事务内生效，要求全部可管理且同一父节点）；
+- 文档列表按空间分页拉取（前端 50 条/页），避免大空间一次全量。
 
 ## 三层知识：平台通用 / 租户共享 / 个人私有
 

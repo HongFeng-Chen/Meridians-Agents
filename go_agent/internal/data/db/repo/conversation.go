@@ -42,6 +42,7 @@ func toConversationPO(c *conversation.Conversation) *models.ConversationPO {
 		UserID:         ownerOr(c.UserID),
 		Title:          c.Title,
 		AgentKey:       c.AgentKey,
+		LLMSource:      c.LLMSource,
 		MessageCount:   c.MessageCount,
 		LastMessage:    clip(c.LastMessage, 255),
 		CreatedAt:      c.CreatedAt,
@@ -56,6 +57,7 @@ func fromConversationPO(p *models.ConversationPO) conversation.Conversation {
 		UserID:         p.UserID,
 		Title:          p.Title,
 		AgentKey:       p.AgentKey,
+		LLMSource:      p.LLMSource,
 		MessageCount:   p.MessageCount,
 		LastMessage:    p.LastMessage,
 		CreatedAt:      p.CreatedAt,
@@ -170,8 +172,17 @@ func (r *ConversationRepo) Update(ctx context.Context, c *conversation.Conversat
 		Updates(map[string]any{
 			"title":      p.Title,
 			"agent_key":  p.AgentKey,
+			"llm_source": p.LLMSource,
 			"updated_at": p.UpdatedAt,
 		}).Error
+}
+
+// SetLLMSource 只更新会话级默认 LLM 数据源（不动 updated_at：
+// 换模型不算会话活动，避免目录排序被顶到最前）
+func (r *ConversationRepo) SetLLMSource(ctx context.Context, id, source string) error {
+	return r.db.WithContext(ctx).Model(&models.ConversationPO{}).
+		Where("id = ?", id).
+		UpdateColumn("llm_source", source).Error
 }
 
 func (r *ConversationRepo) Delete(ctx context.Context, id string) error {

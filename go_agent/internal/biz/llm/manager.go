@@ -168,7 +168,7 @@ func (m *Manager) ChatOpts(ctx context.Context, o ChatOptions) (string, error) {
 }
 
 func (m *Manager) chatOpts(ctx context.Context, o ChatOptions, allowJSON bool) (string, error) {
-	opt := CallOptions{MaxTokens: o.MaxTokens}
+	opt := CallOptions{MaxTokens: o.MaxTokens, Images: o.Images}
 	if o.JSONMode && allowJSON {
 		opt.JSONMode = true
 	}

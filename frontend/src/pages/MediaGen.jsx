@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { llm } from '../api.js';
-import { Alert, EmptyState, Panel, Spinner, StatCard } from '../components/UI.jsx';
+import { Alert, Badge, EmptyState, Panel, Pagination, Spinner, StatCard } from '../components/UI.jsx';
 import {
   IconArrowRight,
   IconSpark,
@@ -18,7 +18,14 @@ const TABS = [
   { key: 't2i', label: '文生图', icon: IconSpark },
   { key: 'i2i', label: '图生图', icon: IconImage },
   { key: 'video', label: '视频生成', icon: IconVideo },
+  { key: 'img_history', label: '图片历史', icon: IconImage },
+  { key: 'vid_history', label: '视频历史', icon: IconVideo },
 ];
+
+// 执行耗时格式化：ms → 不到 1s 显示 ms，否则显示 x.x s
+const fmtDuration = (ms) => (ms == null || ms === '' ? '—' : ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`);
+
+const IMG_MODE_LABEL = { text2img: '文生图', img2img: '图生图' };
 
 const IMG_SIZES = ['1024x1024', '960x1280', '768x1024', '1280x720', ''];
 const VIDEO_SIZES = ['', '1280x720', '720x1280', '1920x1080'];
@@ -56,8 +63,12 @@ export default function MediaGen() {
   const [videoJob, setVideoJob] = useState(null); // 进行中的任务记录
   const [videoDone, setVideoDone] = useState(null); // 最近完成的任务记录
 
-  // 历史
+  // 历史（服务端分页：kind=image / video 各自维护页码与每页条数）
   const [history, setHistory] = useState({ images: [], videos: [], imgTotal: 0, vidTotal: 0 });
+  const [imgPage, setImgPage] = useState(1);
+  const [imgSize, setImgSize] = useState(10);
+  const [vidPage, setVidPage] = useState(1);
+  const [vidSize, setVidSize] = useState(10);
 
   // 计时：图片生成 / 视频轮询期间显示真实耗时
   const [elapsed, setElapsed] = useState(0);
@@ -76,8 +87,8 @@ export default function MediaGen() {
   const loadHistory = useCallback(async () => {
     try {
       const [imgs, vids] = await Promise.all([
-        llm.listMediaRecords({ kind: 'image', limit: 24 }),
-        llm.listMediaRecords({ kind: 'video', limit: 12 }),
+        llm.listMediaRecords({ kind: 'image', limit: imgSize, offset: (imgPage - 1) * imgSize }),
+        llm.listMediaRecords({ kind: 'video', limit: vidSize, offset: (vidPage - 1) * vidSize }),
       ]);
       setHistory({
         images: imgs.images || [],
@@ -89,7 +100,7 @@ export default function MediaGen() {
       // 历史失败不阻塞生成
       console.warn('[media] 历史加载失败', err.message);
     }
-  }, []);
+  }, [imgPage, imgSize, vidPage, vidSize]);
 
   useEffect(() => {
     (async () => {
@@ -490,10 +501,17 @@ export default function MediaGen() {
             </button>
           ))}
         </div>
-        <span className="cell-sub">产物落本地 /api/files/，记录可在下方历史里回看</span>
+        <span className="cell-sub">产物落本地 /api/files/，历史分区支持分页回看</span>
       </div>
 
-      {tab === 'video' ? (
+      {(tab === 't2i' || tab === 'i2i') && (
+        <div className="two-col">
+          {imgFormPanel}
+          <div className="stack">{imgResultPanel}</div>
+        </div>
+      )}
+
+      {tab === 'video' && (
         <div className="two-col">
           {vidFormPanel}
           <div className="stack">
@@ -509,77 +527,141 @@ export default function MediaGen() {
             )}
           </div>
         </div>
-      ) : (
-        <div className="two-col">
-          {imgFormPanel}
-          <div className="stack">{imgResultPanel}</div>
-        </div>
       )}
 
-      <Panel title="图片历史" desc="最近 24 张（点击放大）">
-        {history.images.length === 0 ? (
-          <EmptyState icon={IconImage} title="还没有生成记录" desc={imgProviders.length ? '在上方提交一次生成' : '先到「模型数据源」给数据源配置图像生成模型'} />
-        ) : (
-          <div className="gen-grid">
-            {history.images.flatMap((rec) =>
-              (rec.outputs || []).map((url) => (
-                <a key={`${rec.id}-${url}`} href={url} target="_blank" rel="noopener noreferrer" className="gen-item" title={rec.prompt}>
-                  <img src={url} alt={rec.prompt?.slice(0, 20) || '生成图'} loading="lazy" />
-                  <span className="gen-caption">{rec.prompt?.slice(0, 40)}</span>
-                </a>
-              )),
-            )}
-          </div>
-        )}
-      </Panel>
+      {tab === 'img_history' && (
+        <ImageHistoryPanel
+          data={history.images}
+          total={history.imgTotal}
+          page={imgPage}
+          size={imgSize}
+          onPage={setImgPage}
+          onSize={(s) => { setImgSize(s); setImgPage(1); }}
+          hasProvider={imgProviders.length > 0}
+        />
+      )}
 
-      <Panel title="视频历史" desc="最近 12 个任务（进行中的任务提交后自动刷新）">
-        {history.videos.length === 0 ? (
-          <EmptyState icon={IconVideo} title="还没有视频任务" desc={vidProviders.length ? '在上方提交一个生成任务' : '先到「模型数据源」给数据源配置视频生成模型'} />
-        ) : (
+      {tab === 'vid_history' && (
+        <VideoHistoryPanel
+          data={history.videos}
+          total={history.vidTotal}
+          page={vidPage}
+          size={vidSize}
+          onPage={setVidPage}
+          onSize={(s) => { setVidSize(s); setVidPage(1); }}
+          hasProvider={vidProviders.length > 0}
+        />
+      )}
+    </div>
+  );
+}
+
+// ImageHistoryPanel 图片生成历史（服务端分页）：提示词 / 入参 / 输出结果 / 执行时间 / 调用次数
+function ImageHistoryPanel({ data, total, page, size, onPage, onSize, hasProvider }) {
+  return (
+    <Panel title="图片历史" desc="每次调用的提示词、入参与产物，点击缩略图放大（服务端分页）">
+      {data.length === 0 ? (
+        <EmptyState icon={IconImage} title="还没有生成记录" desc={hasProvider ? '切回「文生图」提交一次生成' : '先到「模型数据源」给数据源配置图像生成模型'} />
+      ) : (
+        <>
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th>#</th>
                   <th>提示词</th>
-                  <th>模型</th>
-                  <th>状态</th>
-                  <th>产物</th>
-                  <th>提交时间</th>
+                  <th>入参</th>
+                  <th>输出结果</th>
+                  <th>执行时间</th>
+                  <th>调用次数</th>
                 </tr>
               </thead>
               <tbody>
-                {history.videos.map((rec) => (
+                {data.map((rec) => (
                   <tr key={rec.id}>
-                    <td>{rec.id}</td>
-                    <td style={{ maxWidth: 320 }} className="cell-sub">
-                      {rec.prompt?.slice(0, 60)}
+                    <td className="cell-sub" style={{ maxWidth: 280 }} title={rec.prompt}>
+                      {rec.prompt?.slice(0, 60) || '—'}
+                    </td>
+                    <td className="cell-sub">
+                      {rec.provider} / {rec.model} · {IMG_MODE_LABEL[rec.mode] || rec.mode || '—'} · {rec.size || '厂商默认'} · {rec.count || 1} 张
+                      {(rec.inputs || []).length > 0 && ` · 参考图 ${rec.inputs.length} 张`}
                     </td>
                     <td>
-                      {rec.provider} / {rec.model}
-                    </td>
-                    <td>
-                      <StatusBadge status={rec.status} />
-                    </td>
-                    <td>
-                      {rec.status === 'succeeded' && rec.output ? (
-                        <a href={rec.output} target="_blank" rel="noopener noreferrer" className="btn ghost sm">
-                          <IconArrowRight size={13} /> 播放
-                        </a>
+                      {rec.ok && (rec.outputs || []).length > 0 ? (
+                        <div className="hist-thumbs">
+                          {rec.outputs.map((url) => (
+                            <a key={url} href={url} target="_blank" rel="noopener noreferrer" title="点击放大">
+                              <img src={url} alt="生成结果" loading="lazy" />
+                            </a>
+                          ))}
+                        </div>
                       ) : (
-                        <span className="cell-sub">{rec.error || '—'}</span>
+                        <span className="hist-err">{rec.error || '无产物'}</span>
                       )}
                     </td>
-                    <td className="cell-sub">{rec.created_at?.replace('T', ' ').slice(0, 19)}</td>
+                    <td className="cell-sub">{fmtDuration(rec.duration_ms)}</td>
+                    <td className="cell-sub">
+                      1 次 · {rec.count || 1} 张
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        )}
-      </Panel>
-    </div>
+          <Pagination page={page} pages={Math.max(1, Math.ceil(total / size))} total={total} size={size} onPage={onPage} onSize={onSize} />
+        </>
+      )}
+    </Panel>
+  );
+}
+
+// VideoHistoryPanel 视频任务历史（服务端分页）：提示词 / 入参 / 输出结果 / 执行时间 / 调用次数
+function VideoHistoryPanel({ data, total, page, size, onPage, onSize, hasProvider }) {
+  return (
+    <Panel title="视频历史" desc="异步任务记录，进行中的任务提交后自动刷新（服务端分页）">
+      {data.length === 0 ? (
+        <EmptyState icon={IconVideo} title="还没有视频任务" desc={hasProvider ? '切回「视频生成」提交一个任务' : '先到「模型数据源」给数据源配置视频生成模型'} />
+      ) : (
+        <>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>提示词</th>
+                  <th>入参</th>
+                  <th>输出结果</th>
+                  <th>执行时间</th>
+                  <th>调用次数</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.map((rec) => (
+                  <tr key={rec.id}>
+                    <td className="cell-sub" style={{ maxWidth: 280 }} title={rec.prompt}>
+                      {rec.prompt?.slice(0, 60) || '—'}
+                    </td>
+                    <td className="cell-sub">
+                      {rec.provider} / {rec.model} · {rec.size || '厂商默认'} · {rec.duration_seconds ? `${rec.duration_seconds}s` : '时长默认'} · 首帧{(rec.inputs || []).length > 0 ? '有' : '无'}
+                    </td>
+                    <td>
+                      <StatusBadge status={rec.status} />
+                      {rec.status === 'succeeded' && rec.output && (
+                        <a href={rec.output} target="_blank" rel="noopener noreferrer" className="btn ghost sm" style={{ marginLeft: 8 }}>
+                          <IconArrowRight size={13} /> 播放
+                        </a>
+                      )}
+                      {rec.status === 'failed' && <span className="hist-err" style={{ marginLeft: 8 }}>{rec.error || '任务失败'}</span>}
+                    </td>
+                    <td className="cell-sub">{fmtDuration(rec.duration_ms)}</td>
+                    <td className="cell-sub">1 次</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination page={page} pages={Math.max(1, Math.ceil(total / size))} total={total} size={size} onPage={onPage} onSize={onSize} />
+        </>
+      )}
+    </Panel>
   );
 }
 

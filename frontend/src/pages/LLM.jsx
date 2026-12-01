@@ -42,7 +42,9 @@ export default function LLM() {
   // 调试对话数据源；'' = 按场景路由
   const [chatProvider, setChatProvider] = useState('');
   const [testResult, setTestResult] = useState(null);
-  const [remote, setRemote] = useState(null);
+  // 编辑抽屉：远端模型列表（点 chip 填充可选模型）与高级设置折叠
+  const [remoteList, setRemoteList] = useState(null);
+  const [advOpen, setAdvOpen] = useState(false);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -151,14 +153,40 @@ export default function LLM() {
     });
     setShowForm(true);
     setTestResult(null);
-    setRemote(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setRemoteList(null);
+    // 已配置媒体模型或场景的，打开时直接展开高级区，少一次点击
+    setAdvOpen(Boolean((p.image_models || []).length || (p.video_models || []).length || (p.scenes || []).length));
   };
+
+  // 拉取远端 /models：数据源已保存过（编辑态）才可用
+  const fetchRemoteModels = async () => {
+    setBusy('remote');
+    setError('');
+    try {
+      const r = await llm.listRemoteModels({ name: editing });
+      setRemoteList(r.models || []);
+      if (!(r.models || []).length) setNotice('远端没有返回任何模型');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  // 点远端模型 chip：加入 / 移出可选模型
+  const toggleModel = (m) =>
+    setForm((f) => {
+      const list = f.models ? f.models.split(/[,，\s]+/).filter(Boolean) : [];
+      const next = list.includes(m) ? list.filter((x) => x !== m) : [...list, m];
+      return { ...f, models: next.join(', ') };
+    });
 
   const closeForm = () => {
     setShowForm(false);
     setEditing(null);
     setForm(EMPTY);
+    setRemoteList(null);
+    setAdvOpen(false);
   };
 
   const toggleScene = (scene) =>
@@ -166,6 +194,18 @@ export default function LLM() {
       ...f,
       scenes: f.scenes.includes(scene) ? f.scenes.filter((s) => s !== scene) : [...f.scenes, scene],
     }));
+
+  // 可选模型解析结果：默认模型下拉 / 远端 chip 高亮都用它
+  const modelList = form.models ? form.models.split(/[,，\s]+/).filter(Boolean) : [];
+
+  // 切换数据源类型：Base URL 为空或恰好是某平台示例地址时，自动带入新类型示例
+  const changeKind = (k) =>
+    setForm((f) => {
+      const known = Object.values(BASE_HINTS).map((h) => h.placeholder);
+      const nextPh = BASE_HINTS[k]?.placeholder;
+      const follow = (!f.base_url || known.includes(f.base_url)) && nextPh;
+      return { ...f, kind: k, base_url: follow ? nextPh : f.base_url };
+    });
 
   return (
     <div className="stack">
@@ -185,16 +225,10 @@ export default function LLM() {
             : `${testResult.provider} 测试失败：${testResult.error}`}
         </Alert>
       )}
-      {remote && (
-        <Alert type="info">
-          {remote.name} 远端共 {remote.total} 个模型：{remote.models.slice(0, 20).join(', ')}
-          {remote.total > 20 ? ' …' : ''}
-        </Alert>
-      )}
 
       <Panel
         title="数据源列表"
-        desc="按场景命中 → 默认数据源 → 优先级排序；调用失败自动切下一个"
+        desc="按场景命中 → 默认数据源 → 优先级排序；调用失败自动切下一个。设为默认在「编辑」里勾选"
         actions={
           <>
             <button
@@ -239,7 +273,21 @@ export default function LLM() {
                     <td className="muted">{(p.scenes || []).join(', ') || '通用'}</td>
                     <td>
                       {p.is_default && <Badge tone="indigo">默认</Badge>}{' '}
-                      {p.enabled ? <Badge tone="ok">启用</Badge> : <Badge tone="warn">停用</Badge>}
+                      <button
+                        className="chip"
+                        type="button"
+                        style={{ cursor: 'pointer', fontSize: 12 }}
+                        title="点击切换启用 / 停用"
+                        onClick={() =>
+                          act(
+                            p.enabled ? `dis-${p.name}` : `en-${p.name}`,
+                            () => (p.enabled ? llm.disableProvider({ name: p.name }) : llm.enableProvider({ name: p.name })),
+                            `${p.name} 已${p.enabled ? '停用' : '启用'}`,
+                          )
+                        }
+                      >
+                        {p.enabled ? '启用' : '停用'}
+                      </button>
                     </td>
                     <td className="num">
                       <button
@@ -268,44 +316,6 @@ export default function LLM() {
                         {busy === `test-${p.name}` ? <Spinner text="测试" /> : '测试'}
                       </button>
                       <button
-                        className="btn ghost sm"
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            const r = await llm.listRemoteModels({ name: p.name });
-                            setRemote({ name: p.name, ...r });
-                          } catch (err) {
-                            setError(err.message);
-                          }
-                        }}
-                      >
-                        模型
-                      </button>
-                      <button
-                        className="btn ghost sm"
-                        type="button"
-                        disabled={p.enabled}
-                        onClick={() => act(`en-${p.name}`, () => llm.enableProvider({ name: p.name }), `${p.name} 已启用`)}
-                      >
-                        启用
-                      </button>
-                      <button
-                        className="btn ghost sm"
-                        type="button"
-                        disabled={!p.enabled}
-                        onClick={() => act(`dis-${p.name}`, () => llm.disableProvider({ name: p.name }), `${p.name} 已停用`)}
-                      >
-                        停用
-                      </button>
-                      <button
-                        className="btn ghost sm"
-                        type="button"
-                        disabled={p.is_default}
-                        onClick={() => act(`def-${p.name}`, () => llm.setDefaultProvider({ name: p.name }), `${p.name} 设为默认`)}
-                      >
-                        设为默认
-                      </button>
-                      <button
                         className="btn danger sm"
                         type="button"
                         disabled={busy === `del-${p.name}`}
@@ -330,115 +340,223 @@ export default function LLM() {
           onClose={closeForm}
         >
           <div className="form">
-            <div className="query-row">
-              <label className="field inline">
-                <span className="field-label">名称（唯一）</span>
-                <input
-                  className="input mono"
-                  placeholder="deepseek-main"
-                  value={form.name}
-                  disabled={!!editing}
-                  title={editing ? '数据源名称是主键，不可修改' : undefined}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                />
-              </label>
-              <label className="field inline">
-                <span className="field-label">类型</span>
-                <select className="input" value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
-                  {KINDS.map((k) => (
-                    <option key={k} value={k}>
-                      {k}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <div className="query-row">
-              <label className="field inline">
-                <span className="field-label">Base URL</span>
-                <input
-                  className="input mono"
-                  placeholder={BASE_HINTS[form.kind]?.placeholder || 'https://api.deepseek.com/v1'}
-                  value={form.base_url}
-                  onChange={(e) => setForm({ ...form, base_url: e.target.value })}
-                />
-                <span className="cell-sub" style={{ marginTop: 4 }}>
-                  {BASE_HINTS[form.kind]?.hint || '填 OpenAI 兼容根路径：会拼上 /chat/completions 直接可用'}
-                </span>
-              </label>
-              <label className="field inline">
-                <span className="field-label">API Key</span>
-                <input
-                  className="input mono"
-                  type="password"
-                  placeholder={editing && providers.find((p) => p.name === editing)?.has_key ? '已配置（留空保持不变）' : 'sk-…'}
-                  value={form.api_key}
-                  onChange={(e) => setForm({ ...form, api_key: e.target.value })}
-                />
-              </label>
-            </div>
-            <div className="query-row">
-              <label className="field inline">
-                <span className="field-label">默认模型</span>
-                <input
-                  className="input mono"
-                  placeholder="deepseek-chat"
-                  value={form.default_model}
-                  onChange={(e) => setForm({ ...form, default_model: e.target.value })}
-                />
-              </label>
-              <label className="field inline">
-                <span className="field-label">可选模型（逗号分隔）</span>
-                <input
-                  className="input mono"
-                  value={form.models}
-                  onChange={(e) => setForm({ ...form, models: e.target.value })}
-                />
-              </label>
-            </div>
-            <div className="query-row">
-              <label className="field inline">
-                <span className="field-label">图像生成模型（逗号分隔，选填）</span>
-                <input
-                  className="input mono"
-                  placeholder="Kwai-Kolors/Kolors, black-forest-labs/FLUX.1-schnell"
-                  value={form.image_models}
-                  onChange={(e) => setForm({ ...form, image_models: e.target.value })}
-                />
-                <span className="cell-sub">配置后该数据源参与「媒体生成」的图片路由（走 /images/generations）</span>
-              </label>
-              <label className="field inline">
-                <span className="field-label">视频生成模型（逗号分隔，选填）</span>
-                <input
-                  className="input mono"
-                  placeholder="Wan-AI/Wan2.1-T2V-14B"
-                  value={form.video_models}
-                  onChange={(e) => setForm({ ...form, video_models: e.target.value })}
-                />
-                <span className="cell-sub">配置后该数据源参与「媒体生成」的视频路由（异步任务）</span>
-              </label>
-            </div>
-            <div className="field">
-              <span className="field-label">服务场景（不选=通用）</span>
-              <div className="chips">
-                {scenes.map((s) => (
-                  <label
-                    key={s}
-                    className="chip"
-                    style={{ cursor: 'pointer', background: form.scenes.includes(s) ? 'var(--accent-soft)' : undefined }}
-                  >
+            {/* —— 连接配置 —— */}
+            <div className="form-section">
+              <div className="form-section-title">连接配置</div>
+              <div className="form-grid">
+                <label className="field">
+                  <span className="field-label">
+                    名称<span className="req">*</span>
+                  </span>
+                  <input
+                    className="input mono"
+                    placeholder="deepseek-main"
+                    value={form.name}
+                    disabled={!!editing}
+                    title={editing ? '数据源名称是主键，不可修改' : undefined}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  />
+                  {editing && <span className="field-hint">数据源名称是主键，创建后不可修改</span>}
+                </label>
+                <label className="field">
+                  <span className="field-label">类型</span>
+                  <select className="input" value={form.kind} onChange={(e) => changeKind(e.target.value)}>
+                    {KINDS.map((k) => (
+                      <option key={k} value={k}>
+                        {k}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="field-hint">切换类型会自动带入对应平台的示例地址</span>
+                </label>
+                <label className="field span-2">
+                  <span className="field-label">
+                    Base URL<span className="req">*</span>
+                  </span>
+                  <div style={{ display: 'flex', gap: 8 }}>
                     <input
-                      type="checkbox"
-                      checked={form.scenes.includes(s)}
-                      onChange={() => toggleScene(s)}
-                    />{' '}
-                    {s}
-                  </label>
-                ))}
+                      className="input mono"
+                      style={{ flex: 1 }}
+                      placeholder={BASE_HINTS[form.kind]?.placeholder || 'https://api.deepseek.com/v1'}
+                      value={form.base_url}
+                      onChange={(e) => setForm({ ...form, base_url: e.target.value })}
+                    />
+                    <button
+                      className="btn ghost sm"
+                      type="button"
+                      style={{ whiteSpace: 'nowrap' }}
+                      title="填入当前类型的示例地址"
+                      onClick={() =>
+                        setForm({ ...form, base_url: BASE_HINTS[form.kind]?.placeholder || form.base_url })
+                      }
+                    >
+                      填入示例
+                    </button>
+                  </div>
+                  <span className="field-hint">
+                    {BASE_HINTS[form.kind]?.hint || '填 OpenAI 兼容根路径：服务端会拼上 /chat/completions 与 /models'}
+                  </span>
+                </label>
+                <label className="field span-2">
+                  <span className="field-label">
+                    API Key
+                    {editing && providers.find((p) => p.name === editing)?.has_key && (
+                      <Badge tone="ok" style={{ marginLeft: 6 }}>
+                        已配置 · 留空保持不变
+                      </Badge>
+                    )}
+                  </span>
+                  <input
+                    className="input mono"
+                    type="password"
+                    autoComplete="new-password"
+                    placeholder={editing && providers.find((p) => p.name === editing)?.has_key ? '••••••••' : 'sk-…'}
+                    value={form.api_key}
+                    onChange={(e) => setForm({ ...form, api_key: e.target.value })}
+                  />
+                </label>
               </div>
             </div>
-            <div className="form-actions">
-              <label className="chip" style={{ cursor: 'pointer' }}>
+
+            {/* —— 模型配置 —— */}
+            <div className="form-section">
+              <div className="form-section-title">模型配置</div>
+              <div className="form-grid">
+                <label className="field">
+                  <span className="field-label">
+                    默认模型<span className="req">*</span>
+                  </span>
+                  {modelList.length > 0 ? (
+                    <select
+                      className="input mono"
+                      value={form.default_model}
+                      onChange={(e) => setForm({ ...form, default_model: e.target.value })}
+                    >
+                      <option value="">选择模型…</option>
+                      {modelList.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      className="input mono"
+                      placeholder="deepseek-chat"
+                      value={form.default_model}
+                      onChange={(e) => setForm({ ...form, default_model: e.target.value })}
+                    />
+                  )}
+                  {modelList.length > 0 && (
+                    <span className="field-hint">已在可选模型列表中，可直接下拉选择</span>
+                  )}
+                </label>
+                <label className="field">
+                  <span className="field-label">可选模型（逗号分隔）</span>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      className="input mono"
+                      style={{ flex: 1 }}
+                      placeholder="deepseek-chat, deepseek-reasoner"
+                      value={form.models}
+                      onChange={(e) => setForm({ ...form, models: e.target.value })}
+                    />
+                    {editing && (
+                      <button
+                        className="btn ghost sm"
+                        type="button"
+                        style={{ whiteSpace: 'nowrap' }}
+                        disabled={busy === 'remote'}
+                        onClick={fetchRemoteModels}
+                        title="从数据源 /models 接口拉取模型列表，点下方模型名快速填充"
+                      >
+                        {busy === 'remote' ? <Spinner text="拉取中" /> : '拉取模型'}
+                      </button>
+                    )}
+                  </div>
+                </label>
+              </div>
+              {remoteList && remoteList.length > 0 && (
+                <div className="field" style={{ marginTop: 12 }}>
+                  <span className="field-label">远端模型（点选加入可选模型，已选 {modelList.length} 个）</span>
+                  <div className="chips">
+                    {remoteList.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className="chip"
+                        style={{
+                          cursor: 'pointer',
+                          background: modelList.includes(m) ? 'var(--accent-soft)' : undefined,
+                        }}
+                        onClick={() => toggleModel(m)}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* —— 高级设置 —— */}
+            <button
+              className="btn ghost sm adv-toggle"
+              type="button"
+              onClick={() => setAdvOpen((v) => !v)}
+            >
+              {advOpen ? '▾ 高级设置' : '▸ 高级设置（媒体模型 · 服务场景）'}
+            </button>
+            {advOpen && (
+              <div className="form-section">
+                <div className="form-grid">
+                  <label className="field">
+                    <span className="field-label">图像生成模型（逗号分隔，选填）</span>
+                    <input
+                      className="input mono"
+                      placeholder="Kwai-Kolors/Kolors, black-forest-labs/FLUX.1-schnell"
+                      value={form.image_models}
+                      onChange={(e) => setForm({ ...form, image_models: e.target.value })}
+                    />
+                    <span className="field-hint">
+                      配置后该数据源参与「媒体生成」的图片路由（走 /images/generations）
+                    </span>
+                  </label>
+                  <label className="field">
+                    <span className="field-label">视频生成模型（逗号分隔，选填）</span>
+                    <input
+                      className="input mono"
+                      placeholder="Wan-AI/Wan2.1-T2V-14B"
+                      value={form.video_models}
+                      onChange={(e) => setForm({ ...form, video_models: e.target.value })}
+                    />
+                    <span className="field-hint">配置后该数据源参与「媒体生成」的视频路由（异步任务）</span>
+                  </label>
+                </div>
+                <div className="field" style={{ marginTop: 12 }}>
+                  <span className="field-label">服务场景（不选 = 通用）</span>
+                  <div className="chips">
+                    {scenes.map((s) => (
+                      <label
+                        key={s}
+                        className="chip"
+                        style={{ cursor: 'pointer', background: form.scenes.includes(s) ? 'var(--accent-soft)' : undefined }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={form.scenes.includes(s)}
+                          onChange={() => toggleScene(s)}
+                        />{' '}
+                        {s}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="form-actions" style={{ justifyContent: 'space-between' }}>
+              <label className="chip" style={{ cursor: 'pointer' }} title="场景路由未命中时使用该数据源兜底">
                 <input
                   type="checkbox"
                   checked={form.is_default}
@@ -446,25 +564,25 @@ export default function LLM() {
                 />{' '}
                 设为默认
               </label>
-              <button
-                className="btn primary sm"
-                type="button"
-                onClick={editing ? update : create}
-                disabled={!form.name || !form.base_url || !form.default_model || busy === 'create' || busy === 'update'}
-              >
-                {busy === 'create' || busy === 'update' ? (
-                  <Spinner text={editing ? '保存中' : '创建中'} />
-                ) : editing ? (
-                  '保存修改'
-                ) : (
-                  '创建'
-                )}
-              </button>
-              {editing && (
+              <div style={{ display: 'flex', gap: 8 }}>
                 <button className="btn ghost sm" type="button" onClick={closeForm}>
                   取消
                 </button>
-              )}
+                <button
+                  className="btn primary sm"
+                  type="button"
+                  onClick={editing ? update : create}
+                  disabled={!form.name || !form.base_url || !form.default_model || busy === 'create' || busy === 'update'}
+                >
+                  {busy === 'create' || busy === 'update' ? (
+                    <Spinner text={editing ? '保存中' : '创建中'} />
+                  ) : editing ? (
+                    '保存修改'
+                  ) : (
+                    '创建'
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </FormDrawer>
@@ -589,50 +707,6 @@ function CallHistory() {
           ))}
         </div>
       )}
-      {/* token 用量下钻：找 token 大户 */}
-      <div style={{ marginBottom: 12, border: '1px solid rgba(127,127,127,.28)', borderRadius: 10, padding: '10px 12px', background: 'rgba(127,127,127,.05)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-          <strong style={{ fontSize: 13 }}>Token 用量下钻</strong>
-          <span className="cell-sub">按维度聚合排行，定位 token 大户</span>
-          <span style={{ flex: 1 }} />
-          <select className="input sm" style={{ width: 140 }} value={bdDim} onChange={(e) => setBdDim(e.target.value)}>
-            <option value="agent_key">按 Agent</option>
-            <option value="scene">按场景</option>
-            <option value="purpose">按用途</option>
-            <option value="model">按模型</option>
-          </select>
-        </div>
-        {bdRows.length === 0 ? (
-          <div className="cell-sub">暂无数据</div>
-        ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{bdDim === 'agent_key' ? 'Agent' : bdDim === 'scene' ? '场景' : bdDim === 'purpose' ? '用途' : '模型'}</th>
-                  <th className="num">调用</th>
-                  <th className="num">输入 tok</th>
-                  <th className="num">输出 tok</th>
-                  <th className="num">总计</th>
-                  <th className="num">失败</th>
-                </tr>
-              </thead>
-              <tbody>
-                {bdRows.map((r) => (
-                  <tr key={r.key}>
-                    <td className="ellipsis mono" title={r.key}>{r.key}</td>
-                    <td className="num">{r.calls}</td>
-                    <td className="num mono">{fmtTokens(r.prompt_tokens)}</td>
-                    <td className="num mono">{fmtTokens(r.completion_tokens)}</td>
-                    <td className="num mono" style={{ fontWeight: 600 }}>{fmtTokens(r.total_tokens)}</td>
-                    <td className="num">{r.failures > 0 ? <Badge tone="error">{r.failures}</Badge> : '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
       {/* token 用量下钻：找 token 大户 */}
       <div style={{ marginBottom: 12, border: '1px solid rgba(127,127,127,.28)', borderRadius: 10, padding: '10px 12px', background: 'rgba(127,127,127,.05)' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>

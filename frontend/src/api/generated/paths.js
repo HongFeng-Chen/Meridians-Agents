@@ -650,6 +650,18 @@ export const OPERATIONS = {
     multipart: false,
     bodyProps: [],
   },
+  ConversationService_SetConversationLLM: {
+    service: 'ConversationService',
+    group: 'conversation',
+    method: 'PUT',
+    path: '/api/conversations/{id}/llm',
+    summary: "SetConversationLLM 设置会话级默认 LLM 数据源（空串 = 恢复全局默认）。",
+    pathParams: ["id"],
+    queryParams: [],
+    hasBody: true,
+    multipart: false,
+    bodyProps: ["llm_source"],
+  },
   ConversationService_ListMessages: {
     service: 'ConversationService',
     group: 'conversation',
@@ -2260,4 +2272,4 @@ export const OPERATIONS = {
   },
 };
 
-export const OPERATION_COUNT = 188;
+export const OPERATION_COUNT = 189;

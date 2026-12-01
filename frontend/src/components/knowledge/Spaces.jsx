@@ -1316,10 +1316,33 @@ function DocContentDrawer({ doc, spaceName, onClose }) {
   useEffect(() => {
     setLoading(true);
     setError('');
-    api.docContent(doc.doc_id, 100)
-      .then((r) => setData(r))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+    // 20s 超时兜底：Milvus 偶发在刚入库后 Query 长时间挂起，
+    // 不中断的话弹层会永远停在「读取文档原文…」。
+    // cancelled：区分「组件卸载/换文档导致的 abort」与「20s 真超时」——
+    // 前者要忽略，否则 StrictMode 双挂载下旧请求的 catch 会覆盖新请求的成功结果。
+    let cancelled = false;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 20000);
+    api.docContent(doc.doc_id, 100, { signal: ctrl.signal })
+      .then((r) => { if (!cancelled) setData(r); })
+      .catch((err) => {
+        if (cancelled) return;
+        if (err.name === 'AbortError' || /abort/i.test(err.message)) {
+          setError('读取超时：刚入库的数据可能仍在加载，请关闭后稍等几秒重试');
+        } else {
+          setError(err.message);
+        }
+      })
+      .finally(() => {
+        if (cancelled) return;
+        clearTimeout(timer);
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      ctrl.abort();
+    };
   }, [doc.doc_id]);
 
   return (

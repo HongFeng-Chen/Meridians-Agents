@@ -150,7 +150,7 @@ export const api = {  health: () => rag.health(),
   docs: (params) => rag.listDocs(params),
   deleteDoc: (docId) => rag.deleteDoc({ doc_id: docId }),
   /** 文档原文分块（知识空间文档详情弹层） */
-  docContent: (docId, limit = 100) => rag.docContent({ doc_id: docId, limit }),
+  docContent: (docId, limit = 100, options) => rag.docContent({ doc_id: docId, limit }, options),
   /** 在线 URL 导入：服务端拉取网页正文并入库（{ url, docId?, source?, mode?, spaceId? }） */
   ingestUrl: ({ url, docId = '', source = '', mode = 'rag', spaceId = '' } = {}) =>
     rag.ingestUrl({ url, doc_id: docId, source, mode, space_id: spaceId }),

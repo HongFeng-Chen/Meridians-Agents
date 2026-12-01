@@ -33,6 +33,7 @@ const (
 	ConversationService_GetConversation_FullMethodName    = "/conversation.v1.ConversationService/GetConversation"
 	ConversationService_ListMessages_FullMethodName       = "/conversation.v1.ConversationService/ListMessages"
 	ConversationService_UpdateConversation_FullMethodName = "/conversation.v1.ConversationService/UpdateConversation"
+	ConversationService_SetConversationLLM_FullMethodName = "/conversation.v1.ConversationService/SetConversationLLM"
 	ConversationService_DeleteConversation_FullMethodName = "/conversation.v1.ConversationService/DeleteConversation"
 	ConversationService_AppendMessage_FullMethodName      = "/conversation.v1.ConversationService/AppendMessage"
 	ConversationService_Chat_FullMethodName               = "/conversation.v1.ConversationService/Chat"
@@ -61,6 +62,9 @@ type ConversationServiceClient interface {
 	ListMessages(ctx context.Context, in *ListMessagesRequest, opts ...grpc.CallOption) (*ListMessagesReply, error)
 	// UpdateConversation 重命名会话。
 	UpdateConversation(ctx context.Context, in *UpdateConversationRequest, opts ...grpc.CallOption) (*UpdateConversationReply, error)
+	// SetConversationLLM 设置会话级默认 LLM 数据源（空串 = 恢复全局默认）。
+	// 只影响本会话的对话编排；Agent 任务与全局数据源配置不受影响。
+	SetConversationLLM(ctx context.Context, in *SetConversationLLMRequest, opts ...grpc.CallOption) (*UpdateConversationReply, error)
 	// DeleteConversation 删除会话（消息一并删除）。
 	DeleteConversation(ctx context.Context, in *DeleteConversationRequest, opts ...grpc.CallOption) (*DeleteConversationReply, error)
 	// AppendMessage 追加一条消息（user 输入 / assistant 回复，含链路 meta）。
@@ -140,6 +144,16 @@ func (c *conversationServiceClient) UpdateConversation(ctx context.Context, in *
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(UpdateConversationReply)
 	err := c.cc.Invoke(ctx, ConversationService_UpdateConversation_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *conversationServiceClient) SetConversationLLM(ctx context.Context, in *SetConversationLLMRequest, opts ...grpc.CallOption) (*UpdateConversationReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(UpdateConversationReply)
+	err := c.cc.Invoke(ctx, ConversationService_SetConversationLLM_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -271,6 +285,9 @@ type ConversationServiceServer interface {
 	ListMessages(context.Context, *ListMessagesRequest) (*ListMessagesReply, error)
 	// UpdateConversation 重命名会话。
 	UpdateConversation(context.Context, *UpdateConversationRequest) (*UpdateConversationReply, error)
+	// SetConversationLLM 设置会话级默认 LLM 数据源（空串 = 恢复全局默认）。
+	// 只影响本会话的对话编排；Agent 任务与全局数据源配置不受影响。
+	SetConversationLLM(context.Context, *SetConversationLLMRequest) (*UpdateConversationReply, error)
 	// DeleteConversation 删除会话（消息一并删除）。
 	DeleteConversation(context.Context, *DeleteConversationRequest) (*DeleteConversationReply, error)
 	// AppendMessage 追加一条消息（user 输入 / assistant 回复，含链路 meta）。
@@ -320,6 +337,9 @@ func (UnimplementedConversationServiceServer) ListMessages(context.Context, *Lis
 }
 func (UnimplementedConversationServiceServer) UpdateConversation(context.Context, *UpdateConversationRequest) (*UpdateConversationReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method UpdateConversation not implemented")
+}
+func (UnimplementedConversationServiceServer) SetConversationLLM(context.Context, *SetConversationLLMRequest) (*UpdateConversationReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method SetConversationLLM not implemented")
 }
 func (UnimplementedConversationServiceServer) DeleteConversation(context.Context, *DeleteConversationRequest) (*DeleteConversationReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteConversation not implemented")
@@ -461,6 +481,24 @@ func _ConversationService_UpdateConversation_Handler(srv interface{}, ctx contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ConversationServiceServer).UpdateConversation(ctx, req.(*UpdateConversationRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ConversationService_SetConversationLLM_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SetConversationLLMRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ConversationServiceServer).SetConversationLLM(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ConversationService_SetConversationLLM_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ConversationServiceServer).SetConversationLLM(ctx, req.(*SetConversationLLMRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -689,6 +727,10 @@ var ConversationService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "UpdateConversation",
 			Handler:    _ConversationService_UpdateConversation_Handler,
+		},
+		{
+			MethodName: "SetConversationLLM",
+			Handler:    _ConversationService_SetConversationLLM_Handler,
 		},
 		{
 			MethodName: "DeleteConversation",

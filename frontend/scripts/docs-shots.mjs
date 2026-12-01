@@ -33,9 +33,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PAGES = [
   ['console-dashboard', 'dashboard', '仪表盘'],
   ['console-tasks', 'tasks', '任务中心列表'],
-  ['console-rag-query', 'rag-query', '混合检索问答'],
-  ['console-rag-ingest', 'rag-ingest', 'RAG 文档导入（知识作用域）'],
-  ['console-graph-query', 'graph-query', '图谱问答'],
+  ['console-knowledge-stats', 'knowledge?tab=assets', '实时库 · 知识统计'],
+  ['console-knowledge-spaces', 'knowledge?tab=spaces', '实时库 · 知识空间'],
+  ['console-knowledge-recall', 'knowledge?tab=recall', '实时库 · 向量召回历史'],
+  ['console-knowledge-graph-recall', 'knowledge?tab=graph_recall', '实时库 · 图谱召回历史'],
   ['console-memory', 'memory', '记忆系统'],
   ['console-agents', 'agents', 'Agent 工厂'],
   ['console-prompts', 'prompts', '提示词工程'],
@@ -228,9 +229,9 @@ try {
     await page.close();
   }
 
-  // 混合检索问答：真实跑一次检索 + 作答
+  // 混合检索问答：真实跑一次检索 + 作答（知识页 ask 分区 · 向量检索）
   if (want('console-rag-query')) {
-    const page = await open('rag-query', 1440, 1000);
+    const page = await open('knowledge?tab=ask&mode=rag', 1440, 1000);
     await fillTextarea(page, 'Milvus 3.0 在检索性能上有哪些增强？');
     await runAction(page, '提问');
     const file = path.join(OUT, 'console-rag-query.png');
@@ -240,10 +241,9 @@ try {
     await page.close();
   }
 
-  // 图谱问答：真实跑一次实体召回 + 多跳扩展（先切「图谱检索」模式再提问）
+  // 图谱问答：真实跑一次实体召回 + 多跳扩展（知识页 ask 分区 · 图谱检索）
   if (want('console-graph-query')) {
-    const page = await open('graph-query', 1440, 1000);
-    await pickSeg(page, '图谱检索');
+    const page = await open('knowledge?tab=ask&mode=graph', 1440, 1000);
     await fillTextarea(page, 'Milvus、Zilliz 与 Zilliz Cloud 之间是什么关系？');
     await runAction(page, '提问');
     const file = path.join(OUT, 'console-graph-query.png');
@@ -251,6 +251,135 @@ try {
     report.push(['console-graph-query', '图谱问答（含子图与证据）', fs.statSync(file).size]);
     console.log('shot console-graph-query');
     await page.close();
+  }
+
+  // —— 知识空间系列：选中空间 → 空间内文档 → 文档详情双 Tag → 新增文档步骤条 ——
+  if (want('console-knowledge-spaces')) {
+    const page = await open('knowledge?tab=spaces', 1440, 1000);
+    // 点第一个空间树节点（selectedId 初始为空，需要手动选中才能看到文档列表）
+    const picked = await page.evaluate(() => {
+      const el = document.querySelector('.sp-tree-name');
+      if (!el) return false;
+      el.click();
+      return true;
+    });
+    if (!picked) throw new Error('空间树为空，没有可点击的节点');
+    await sleep(1800);
+    // 第一个空间可能没文档：逐个尝试其它空间节点，直到右侧出现文档行
+    const hasRow = await page.evaluate(() => !!document.querySelector('tbody tr.row-click'));
+    if (!hasRow) {
+      const count = await page.evaluate(() => document.querySelectorAll('.sp-tree-name').length);
+      for (let k = 1; k < count; k++) {
+        await page.evaluate((idx) => {
+          document.querySelectorAll('.sp-tree-name')[idx].click();
+        }, k);
+        await sleep(1500);
+        if (await page.evaluate(() => !!document.querySelector('tbody tr.row-click'))) break;
+      }
+    }
+    const file = path.join(OUT, 'console-knowledge-spaces.png');
+    await page.screenshot({ path: file });
+    report.push(['console-knowledge-spaces', '知识空间（空间树 + 空间内文档）', fs.statSync(file).size]);
+    console.log('shot console-knowledge-spaces');
+
+    // 文档详情双 Tag：点第一行文档 → 默认落在已建的一侧
+    if (want('console-knowledge-docdetail')) {
+      const opened = await page.evaluate(() => {
+        const row = document.querySelector('tbody tr.row-click');
+        if (!row) return false;
+        row.click();
+        return true;
+      });
+      if (!opened) throw new Error('空间内没有文档行可点');
+      await sleep(2000);
+      const f1 = path.join(OUT, 'console-knowledge-docdetail.png');
+      await page.screenshot({ path: f1 });
+      report.push(['console-knowledge-docdetail', '文档详情 · 向量分块 Tag', fs.statSync(f1).size]);
+      console.log('shot console-knowledge-docdetail');
+
+      // 切到图谱 Tag（实体 chips + 关系边列表）
+      await page.evaluate(() => {
+        const tab = [...document.querySelectorAll('.dcctab')].find((n) => n.innerText.includes('图谱'));
+        if (tab) tab.click();
+      });
+      await sleep(1200);
+      const f2 = path.join(OUT, 'console-knowledge-docgraph.png');
+      await page.screenshot({ path: f2 });
+      report.push(['console-knowledge-docgraph', '文档详情 · 图谱实体/关系 Tag', fs.statSync(f2).size]);
+      console.log('shot console-knowledge-docgraph');
+      await page.evaluate(() => {
+        const close = document.querySelector('.modal .icon-btn');
+        if (close) close.click();
+      });
+      await sleep(600);
+    }
+
+    // 新增文档弹层：先截「选接入方式」卡片
+    if (want('console-knowledge-add-doc')) {
+      await page.evaluate(() => {
+        const btn = [...document.querySelectorAll('button')].find((b) => b.innerText.includes('新增文档'));
+        if (btn) btn.click();
+      });
+      await sleep(1000);
+      const f1 = path.join(OUT, 'console-knowledge-add-doc.png');
+      await page.screenshot({ path: f1 });
+      report.push(['console-knowledge-add-doc', '新增文档 · 选接入方式', fs.statSync(f1).size]);
+      console.log('shot console-knowledge-add-doc');
+
+      // 进「在线 URL 导入」表单，真实跑一次导入，抓步骤条进行中的帧
+      if (want('console-knowledge-ingest-steps')) {
+        await page.evaluate(() => {
+          const card = [...document.querySelectorAll('.addcard')].find(
+            (n) => n.innerText.includes('在线 URL 导入'));
+          if (card) card.click();
+        });
+        await sleep(800);
+        const filled = await page.evaluate(() => {
+          const input = [...document.querySelectorAll('.modal input')].find(
+            (n) => (n.placeholder || '').includes('http'));
+          if (!input) return false;
+          const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+          setter.call(input, 'https://example.com/');
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          return true;
+        });
+        if (!filled) throw new Error('URL 导入表单里没有输入框');
+        await page.evaluate(() => {
+          const btn = [...document.querySelectorAll('.modal button')].find(
+            (b) => b.innerText.includes('抓取并入库'));
+          if (btn) btn.click();
+        });
+        // 轮询抓帧：步骤条进行中（有 .ing-step.active）的最后一帧
+        let best = null;
+        const deadline = Date.now() + 90000;
+        let i = 0;
+        while (Date.now() < deadline) {
+          await sleep(850);
+          const state = await page.evaluate(() => {
+            const modal = document.querySelector('.modal');
+            if (!modal) return { open: false };
+            const active = modal.querySelector('.ing-step.active');
+            return { open: true, running: !!active };
+          });
+          if (!state.open) break; // 抽屉已关闭 = 导入结束
+          if (state.running) {
+            const f = path.join(OUT, `_ing-frame-${i++}.png`);
+            await page.screenshot({ path: f });
+            best = f; // 持续覆盖，保留最新一帧进行中画面
+          }
+        }
+        if (best) {
+          const f2 = path.join(OUT, 'console-knowledge-ingest-steps.png');
+          fs.renameSync(best, f2);
+          report.push(['console-knowledge-ingest-steps', 'URL 导入真实执行步骤条', fs.statSync(f2).size]);
+          console.log('shot console-knowledge-ingest-steps');
+        } else {
+          console.log('!! 未抓到步骤条进行中的帧（导入太快或抽屉提前关闭）');
+        }
+        // 注意：本次真实导入的 example.com 文档由外部脚本负责删除，避免污染库内数据
+      }
+      await page.close();
+    }
   }
 
   // 任务链路抽屉：优先取 LLM 任务（span 说明），不在列表里就取第一行带链路的任务

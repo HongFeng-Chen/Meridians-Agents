@@ -34,6 +34,7 @@ func toConversation(c conversation.Conversation) *v1.Conversation {
 		Id:           c.ID,
 		Title:        c.Title,
 		AgentKey:     c.AgentKey,
+		LlmSource:    c.LLMSource,
 		MessageCount: c.MessageCount,
 		LastMessage:  c.LastMessage,
 		CreatedAt:    formatTS(c.CreatedAt),
@@ -188,6 +189,20 @@ func (s *ConversationService) UpdateConversation(ctx context.Context, req *v1.Up
 		return nil, err
 	}
 	c, err := s.uc.Rename(ctx, req.GetId(), req.GetTitle())
+	if err != nil {
+		return nil, err
+	}
+	return &v1.UpdateConversationReply{Conversation: toConversation(*c)}, nil
+}
+
+// SetConversationLLM 设置会话级默认 LLM 数据源（空串 = 恢复全局默认）。
+// 只影响本会话对话编排的数据源选择；Agent 任务按各自定义执行，
+// 全局数据源配置不会被修改。
+func (s *ConversationService) SetConversationLLM(ctx context.Context, req *v1.SetConversationLLMRequest) (*v1.UpdateConversationReply, error) {
+	if err := s.ensureConvOwned(ctx, req.GetId()); err != nil {
+		return nil, err
+	}
+	c, err := s.uc.SetLLM(ctx, req.GetId(), req.GetLlmSource())
 	if err != nil {
 		return nil, err
 	}

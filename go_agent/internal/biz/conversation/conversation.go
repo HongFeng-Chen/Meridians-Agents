@@ -37,6 +37,8 @@ type Repo interface {
 	Get(ctx context.Context, id string) (*Conversation, error)
 	// Update 更新标题 / Agent
 	Update(ctx context.Context, c *Conversation) error
+	// SetLLMSource 设置会话级默认 LLM 数据源（空串 = 恢复跟随全局默认）
+	SetLLMSource(ctx context.Context, id, source string) error
 	// Delete 删除会话（消息级联删除）
 	Delete(ctx context.Context, id string) error
 	// AppendMessage 追加消息并刷新会话 updated_at / last_message / 计数
@@ -331,6 +333,40 @@ func (u *UseCase) Rename(ctx context.Context, id, title string) (*Conversation, 
 // Delete 删除会话
 func (u *UseCase) Delete(ctx context.Context, id string) error {
 	return u.repo.Delete(ctx, strings.TrimSpace(id))
+}
+
+// SetLLM 设置会话级默认 LLM 数据源。
+// source 传已启用数据源名；空串恢复跟随全局默认链路。
+// 校验数据源存在且已启用（llm.Manager 未装配时跳过校验，信任调用方）；
+// 只写会话目录字段，不改任何全局数据源配置，Agent 任务执行不受影响。
+func (u *UseCase) SetLLM(ctx context.Context, id, source string) (*Conversation, error) {
+	id = strings.TrimSpace(id)
+	source = strings.TrimSpace(source)
+	if source != "" && u.deps != nil && u.deps.LLM != nil {
+		list, err := u.deps.LLM.ListProviders(ctx, false)
+		if err != nil {
+			return nil, fmt.Errorf("校验数据源失败: %w", err)
+		}
+		ok := false
+		for _, p := range list {
+			if p.Name == source {
+				ok = p.Enabled
+				break
+			}
+		}
+		if !ok {
+			return nil, fmt.Errorf("%w: 数据源 %q 不存在或未启用", ErrInvalidConv, source)
+		}
+	}
+	c, err := u.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := u.repo.SetLLMSource(ctx, id, source); err != nil {
+		return nil, err
+	}
+	c.LLMSource = source
+	return c, nil
 }
 
 // Append 追加消息。校验角色与长度，成功后刷新会话目录预览。

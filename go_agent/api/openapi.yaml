@@ -1197,6 +1197,31 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/conversation.v1.StopDebateReply'
+    /api/conversations/{id}/llm:
+        put:
+            tags:
+                - ConversationService
+            description: "SetConversationLLM 设置会话级默认 LLM 数据源（空串 = 恢复全局默认）。\r\n 只影响本会话的对话编排；Agent 任务与全局数据源配置不受影响。"
+            operationId: ConversationService_SetConversationLLM
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/conversation.v1.SetConversationLLMRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/conversation.v1.UpdateConversationReply'
     /api/conversations/{id}/messages:
         get:
             tags:
@@ -5329,6 +5354,9 @@ components:
                 user_id:
                     type: string
                     description: 归属用户（隔离键）：列表与详情接口只返回当前用户的会话
+                llm_source:
+                    type: string
+                    description: "会话级默认 LLM 数据源名（空 = 跟随全局默认链路）。\r\n 只影响本会话内的对话编排调用；Agent 任务仍按各自定义的数据源执行，\r\n 全局默认数据源配置不会被修改。"
             description: Conversation 会话目录条目。
         conversation.v1.ConversationMessage:
             type: object
@@ -5542,6 +5570,16 @@ components:
                     type: string
                     description: 来源会话 ID（会话总结类记忆有值）
             description: SessionBootstrapMemory 新会话启动时召回的一条长期记忆。
+        conversation.v1.SetConversationLLMRequest:
+            required:
+                - id
+            type: object
+            properties:
+                id:
+                    type: string
+                llm_source:
+                    type: string
+            description: "SetConversationLLMRequest 设置会话级默认 LLM。\r\n llm_source 传数据源名（须为已启用数据源）；传空串恢复跟随全局默认。"
         conversation.v1.StopDebateReply:
             type: object
             properties:

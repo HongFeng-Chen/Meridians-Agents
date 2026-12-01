@@ -76,6 +76,8 @@ Worker 拿到的任务无法判断「这个 Agent 还能不能检索这个知识
 | 评测绑定与恢复 | `internal/biz/harness/{harness,ref,recovery}.go`、`internal/data/harnessrunner/runner.go` | 版本/快照绑定、ref 归属、心跳续跳与失联回收 |
 | 评测仓储 | `internal/data/db/repo/harness.go`、`internal/data/db/models/harness.go` | 四表 + 版本/绑定/心跳列 + 回收 SQL（`COALESCE(heartbeat_at, created_at)`） |
 | RAG 集成 | `internal/biz/rag/rag.go`（`visibleDocIDs`）、`internal/data/db/repo/document.go` | 空间白名单 + 旧数据回退 |
+| 空间排序 | `internal/biz/space/space.go`（`Reorder`）、`internal/data/db/models/space.go`（`sort_order`） | 同父兄弟事务内重排，`PATCH /api/v2/spaces/reorder` |
+| 索引同步与进度 | `internal/biz/rag/sync.go`、`internal/biz/rag/progress.go` | 补建缺失索引（`rag_doc_texts` 原文重放）、入库步骤条进度中心 |
 
 测试：
 
@@ -284,6 +286,32 @@ SELECT COUNT(*) FROM rag_documents WHERE space_id = '';
 回填前先确保对应空间存在（`EnsureDefaults` 或控制台创建），
 否则白名单会算出空集。建议先在只读副本上跑一遍，确认命中行数符合预期。
 
+### 6.5 手动排序与空间内文档管理
+
+空间树默认按 `sort_order, created_at, space_id` 排序（`sort_order` 默认 0），管理员可以拖拽重排：
+
+```text
+前端 HTML5 DnD → PATCH /api/v2/spaces/reorder {ordered_ids:[...]}
+  → biz.Reorder：校验全部空间可管理 + 同一父节点的兄弟
+  → 事务内按数组下标写 sort_order（0,1,2…）
+```
+
+- 只允许**同父兄弟**重排：跨父移动是「移动子树」的语义，走 `PATCH /api/v2/spaces` 的 `parent_space_id`；
+- 事务整体生效，部分失败即回滚，不会留下半截顺序；
+- `sort_order` 只影响展示顺序，不参与任何判权或检索。
+
+空间内文档（挂 `rag_documents.space_id`）的管理入口：
+
+| 操作 | 接口 | 说明 |
+|---|---|---|
+| 列表 | `GET /api/admin/docs?space_id=&limit=` | 按空间取文档（走三层作用域接口，`space_id` 收窄），前端 50 条/页分页 |
+| 移入其它空间 | `PATCH /api/v2/spaces/documents` | 改 `space_id`，要求对文档可写、对目标空间可管理 |
+| 同步索引 | `POST /api/v2/spaces/documents/sync-index` | 补建缺失索引（仅向量补图谱 / 仅图谱补向量），补齐后 `both` |
+| 删除 | `DELETE /api/admin/docs?doc_id=` | 删分块 → 摘图谱引用 → 删元数据 → 清缓存 |
+
+「同步索引」失败不回滚、也不改文档状态：缺的索引还是缺，可以直接重试；
+仅图谱文档依赖 `rag_doc_texts` 里入库时保存的原文重放分块，原文缺失时提示重新入库。
+
 ---
 
 ## 7. Cost Center
@@ -348,8 +376,14 @@ SELECT COUNT(*) FROM rag_documents WHERE space_id = '';
 | PATCH | `/api/v2/spaces?space_id=` | 改名 / 改继承 / 移动（`parent_space_id`） |
 | DELETE | `/api/v2/spaces?space_id=` | 删除（有子空间时拒绝） |
 | GET | `/api/v2/spaces/children?space_id=` | 直接子空间 |
+| PATCH | `/api/v2/spaces/reorder` | 同父兄弟排序（`{"ordered_ids":[...]}`，事务整体生效） |
 | GET/POST | `/api/v2/spaces/shares?space_id=` | 列出 / 新增显式共享 |
 | DELETE | `/api/v2/spaces/shares?share_id=` | 撤销共享 |
+| PATCH | `/api/v2/spaces/documents` | 文档移入其它空间（`{"doc_id","space_id"}`，双闸：文档可写 + 目标空间可管理） |
+| POST | `/api/v2/spaces/documents/sync-index` | 补建缺失索引（`{"doc_id"}`）：仅向量补图谱 / 仅图谱补向量 → `both` |
+| POST | `/api/v2/ingest` | 文本入库（`{"doc_id","source","text","mode","scope","space_id","progress_id"}`，`mode=rag\|graph\|both`） |
+| POST | `/api/v2/ingest-url` | 在线 URL 导入（`{"url","doc_id","source","mode","space_id","progress_id"}`） |
+| GET | `/api/v2/ingest-progress?id=` | 入库步骤条进度（`step/detail/done/error`，请求期间轮询） |
 | GET | `/api/v2/resources?type=&space_id=` | 资源列表（逐条判权过滤） |
 | POST | `/api/v2/resources` | 登记资源（版本 1 + 首份快照） |
 | GET | `/api/v2/resources/detail?resource_id=` | 资源详情 |
