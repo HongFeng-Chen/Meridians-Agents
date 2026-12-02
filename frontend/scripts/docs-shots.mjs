@@ -218,10 +218,34 @@ try {
     await page.close();
   }
 
+  // 可使用人员（共享）抽屉：agents / mcp / skills 三个页面的「共享」按钮
+  for (const [name, route, desc] of [
+    ['console-agents-shares', 'agents', 'Agent 工厂 · 可使用人员抽屉'],
+    ['console-mcp-shares', 'mcp', 'MCP 服务 · 可使用人员抽屉'],
+    ['console-skills-shares', 'skills', '技能 · 可使用人员抽屉'],
+  ]) {
+    if (!want(name)) continue;
+    const page = await open(route, 1440, 900);
+    const opened = await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('button')].find(
+        (b) => b.innerText.replace(/\s+/g, ' ').trim() === '共享');
+      if (!btn) return false;
+      btn.click();
+      return true;
+    });
+    if (!opened) throw new Error(`${route} 页没有「共享」按钮`);
+    await sleep(1600);
+    const file = path.join(OUT, `${name}.png`);
+    await page.screenshot({ path: file });
+    report.push([name, desc, fs.statSync(file).size]);
+    console.log(`shot ${name} (${desc})`);
+    await page.close();
+  }
+
   // 会话页：打开有召回记录的会话
   if (want('console-chats')) {
     const page = await open('chats', 1440, 900);
-    await openConversation(page, '你是那个模型，能做什么');
+    await openConversation(page, '将当前环境的k8s');
     const file = path.join(OUT, 'console-chats.png');
     await page.screenshot({ path: file });
     report.push(['console-chats', '会话与召回', fs.statSync(file).size]);
@@ -403,15 +427,20 @@ try {
   // 会话链路抽屉：会话页打开目标会话，点消息区的「查看任务链路」
   if (want('console-conv-trace')) {
     const page = await open('chats', 1440, 1000);
-    await openConversation(page, '你是那个模型，能做什么');
-    const clicked = await page.evaluate(() => {
-      // 头部「查看任务链路」是跳转按钮；真正的抽屉入口是消息内嵌的 .chat-task-toggle
-      const btn = document.querySelector('.chat-task-toggle') ||
-        [...document.querySelectorAll('button')].find((b) => b.innerText.includes('任务链路（会话编排'));
-      if (!btn) return false;
-      btn.click();
-      return true;
-    });
+    await openConversation(page, '检查当前k8s');
+    // 消息区懒加载，任务链路入口可能晚于 2.5s 出现：重试点击
+    let clicked = false;
+    for (let i = 0; i < 6 && !clicked; i++) {
+      clicked = await page.evaluate(() => {
+        // 头部「查看任务链路」是跳转按钮；真正的抽屉入口是消息内嵌的 .chat-task-toggle
+        const btn = document.querySelector('.chat-task-toggle') ||
+          [...document.querySelectorAll('button')].find((b) => b.innerText.includes('任务链路（会话编排'));
+        if (!btn) return false;
+        btn.click();
+        return true;
+      });
+      if (!clicked) await sleep(1500);
+    }
     if (!clicked) throw new Error('会话里没有内嵌任务链路入口（.chat-task-toggle）');
     await sleep(2200);
     const file = path.join(OUT, 'console-conv-trace.png');

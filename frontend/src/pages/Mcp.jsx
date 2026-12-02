@@ -7,6 +7,9 @@ import { IconLink, IconRefresh, IconSearch, IconTrash, IconUser } from '../compo
 // MCP 管理面：
 //   服务配置（MySQL）→ 连接（进程内实例，http.Client 运行时绑定）→ 工具同步
 //   （MySQL → Embedding → Milvus 向量 + Redis 缓存）→ 语义召回 → 调用。
+// mcpIsInternal 平台内置服务（platform）是公共能力，不参与共享。
+const mcpIsInternal = (s) => (s?.name || '').trim().toLowerCase() === 'platform';
+
 const TABS = [
   { key: 'servers', label: '服务' },
   { key: 'tools', label: '工具' },
