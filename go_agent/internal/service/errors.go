@@ -138,6 +138,8 @@ func mapSkillErr(err error) error {
 		errors.Is(err, skill.ErrSkillDisabled),
 		errors.Is(err, skill.ErrNoHub):
 		return badRequest(err.Error())
+	case errors.Is(err, skill.ErrAccessDenied):
+		return forbidden("SKILL_ACCESS_DENIED", err.Error())
 	default:
 		return internalErr(err)
 	}

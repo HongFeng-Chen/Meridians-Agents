@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go_agent/internal/biz/history"
+	"go_agent/internal/pkg/principal"
 	"go_agent/internal/pkg/trace"
 
 	"github.com/go-kratos/kratos/v3/log"
@@ -43,6 +44,8 @@ type UseCase struct {
 	proxy *proxyEngine
 	// hist 统一操作历史（MCP 调用记录，可为 nil：不记录）
 	hist history.Recorder
+	// access 服务级资源访问控制（可为 nil：不启用，兼容平台内置/旧数据）
+	access ServerAccess
 
 	// clientOpts 运行时 http.Client 覆盖项（内存态，不落库）
 	optMu      sync.RWMutex
@@ -119,6 +122,16 @@ func (u *UseCase) CreateServer(ctx context.Context, in ServerInput) (*Server, er
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
+	// 归属默认取当前身份；系统内部调用（如平台内置服务）无 principal，
+	// 落 default/public，并由 access.Register 决定跳过登记（兼容放行）。
+	p := principal.From(ctx)
+	ownerID, tenantID := "default", "public"
+	if p != nil && strings.TrimSpace(p.SubjectID) != "" {
+		ownerID = p.SubjectID
+		if strings.TrimSpace(p.TenantID) != "" {
+			tenantID = p.TenantID
+		}
+	}
 	s := &Server{
 		Name:                in.Name,
 		Namespace:           in.Namespace,
@@ -132,9 +145,18 @@ func (u *UseCase) CreateServer(ctx context.Context, in ServerInput) (*Server, er
 		Env:                 in.Env,
 		HealthCheckInterval: in.HealthCheckInterval,
 		ProxyConfig:         in.ProxyConfig,
+		OwnerID:             ownerID,
+		TenantID:            tenantID,
 	}
 	if err := u.repo.CreateServer(ctx, s); err != nil {
 		return nil, err
+	}
+	// 登记为资源（默认当前用户可用）；登记失败回滚，避免留下无法共享的孤儿服务。
+	if u.access != nil {
+		if _, err := u.access.Register(ctx, p, s.Name); err != nil {
+			_ = u.repo.DeleteServer(ctx, s.ID)
+			return nil, err
+		}
 	}
 	return u.GetServer(ctx, s.ID)
 }
@@ -147,6 +169,11 @@ func (u *UseCase) UpdateServer(ctx context.Context, id uint64, in ServerInput) (
 	}
 	if err := in.Normalize(); err != nil {
 		return nil, err
+	}
+	// name 是资源授权锚点（mcp:<name>）：启用归属体系后不允许改名，
+	// 否则共享授权与运行时判权都指向旧名字。与 resource 模型「归属不可改」同理。
+	if u.access != nil && strings.TrimSpace(in.Name) != cur.Name {
+		return nil, fmt.Errorf("%w: MCP 服务不允许改名（name 是共享授权锚点）", ErrInvalidServer)
 	}
 	enabled := cur.Enabled
 	if in.Enabled != nil {
@@ -208,6 +235,12 @@ func (u *UseCase) DeleteServer(ctx context.Context, id uint64) error {
 	}
 	if err := u.repo.DeleteServer(ctx, id); err != nil {
 		return err
+	}
+	// 注销资源授权（含共享清单）：服务删除后不应残留孤儿 grant。
+	if u.access != nil {
+		if err := u.access.Unregister(ctx, s.Name); err != nil {
+			log.Warn("注销 MCP 服务资源失败", "server", s.Name, "err", err)
+		}
 	}
 	u.cache.DeleteStatus(ctx, id)
 	u.optMu.Lock()
@@ -504,12 +537,24 @@ func (u *UseCase) SyncAll(ctx context.Context) ([]SyncResult, error) {
 	return out, nil
 }
 
-// ListTools 工具列表
+// ListTools 工具列表。OnlyAccessible=true 时只返回当前身份有权使用的服务下的工具。
 func (u *UseCase) ListTools(ctx context.Context, f ToolFilter) ([]Tool, error) {
 	if f.Limit <= 0 {
 		f.Limit = defaultListLimit
 	}
-	return u.repo.ListTools(ctx, f)
+	var allowed map[uint64]bool
+	var err error
+	if f.OnlyAccessible {
+		allowed, err = u.accessibleServerIDs(ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+	list, err := u.repo.ListTools(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	return filterToolsByAccess(list, allowed), nil
 }
 
 // GetTool 工具详情
@@ -630,6 +675,12 @@ func (u *UseCase) SearchTools(ctx context.Context, query string, limit int, name
 		_ = u.cache.PutTools(ctx, backfill) // 回填缓存，下次直接命中
 	}
 
+	// 语义召回也要遵守资源级可见性：管理面用 namespace 调用保持全量，
+	// 聊天/创建 Agent 侧如接入召回则传入当前身份过滤。
+	allowed, err := u.accessibleServerIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]SearchHit, 0, limit)
 	for _, h := range hits {
 		t, ok := cached[h.ToolID]
@@ -639,6 +690,10 @@ func (u *UseCase) SearchTools(ctx context.Context, query string, limit int, name
 			source = "mysql"
 		}
 		if !ok || !t.Enabled {
+			continue
+		}
+		// allowed=nil（未启用访问控制）时不过滤；否则只保留有权服务的工具
+		if allowed != nil && !allowed[t.ServerID] {
 			continue
 		}
 		out = append(out, SearchHit{Tool: t, Score: h.Score, Source: source})
@@ -709,6 +764,17 @@ func (u *UseCase) CallTool(ctx context.Context, toolID uint64, uniqueName string
 	}
 	if !s.Enabled {
 		return nil, fmt.Errorf("%w: %s", ErrServerDisabled, s.Name)
+	}
+	// 执行前判权：所有调用路径（聊天 / Agent 任务 / 管理面）最终都汇聚到这里，
+	// 单点收口避免遗漏。未登记的服务由 CanUse 兼容放行。
+	if u.access != nil {
+		ok, aerr := u.access.CanUse(ctx, principal.From(ctx), s.Name)
+		if aerr != nil {
+			return nil, fmt.Errorf("MCP 访问判定失败: %w", aerr)
+		}
+		if !ok {
+			return nil, fmt.Errorf("%w: %s", ErrAccessDenied, s.Name)
+		}
 	}
 
 	// 幂等回放：命中成功记录直接返回，不再调用工具

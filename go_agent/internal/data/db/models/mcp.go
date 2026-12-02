@@ -35,6 +35,11 @@ type MCPServerPO struct {
 	// 健康检查间隔（秒），<=0 表示不主动探活
 	HealthCheckInterval int64 `gorm:"column:health_check_interval;not null;default:30" json:"health_check_interval"`
 
+	// 归属与租户：用于「默认创建者可用 + 同租户共享」的资源级授权。
+	// 历史行默认 default/public（未登记资源按兼容放行，见 biz/mcp/access.go）。
+	OwnerID  string `gorm:"column:owner_id;size:128;not null;default:'default';index:idx_mcp_servers_owner" json:"owner_id"`
+	TenantID string `gorm:"column:tenant_id;size:128;not null;default:'public';index:idx_mcp_servers_tenant" json:"tenant_id"`
+
 	CreatedAt time.Time      `gorm:"column:created_at;not null" json:"created_at"`
 	UpdatedAt time.Time      `gorm:"column:updated_at;not null" json:"updated_at"`
 	DeletedAt gorm.DeletedAt `gorm:"column:deleted_at;index:idx_mcp_servers_deleted" json:"-"`

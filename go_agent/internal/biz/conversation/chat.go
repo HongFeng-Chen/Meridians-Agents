@@ -395,7 +395,8 @@ func (u *UseCase) toolCatalog(ctx context.Context) ([]agentfactory.AgentDef, []m
 		}
 	}
 	if u.deps.MCP != nil {
-		if tools, err := u.deps.MCP.ListTools(ctx, mcp.ToolFilter{Enabled: &enabled, Limit: chatToolLimit}); err == nil {
+		// OnlyAccessible：聊天能力目录只展示当前用户自己添加或被共享的 MCP 工具。
+		if tools, err := u.deps.MCP.ListTools(ctx, mcp.ToolFilter{Enabled: &enabled, Limit: chatToolLimit, OnlyAccessible: true}); err == nil {
 			return nil, tools
 		}
 	}

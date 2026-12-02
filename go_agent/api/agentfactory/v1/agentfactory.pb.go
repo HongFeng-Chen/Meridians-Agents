@@ -97,8 +97,12 @@ type AgentDef struct {
 	ApprovalTimeoutHours int32 `protobuf:"varint,33,opt,name=approval_timeout_hours,proto3" json:"approval_timeout_hours,omitempty"`
 	// 风险评估转人工阈值：none（默认）| high（高危不拦截而转人工审批）
 	RiskPauseLevel string `protobuf:"bytes,34,opt,name=risk_pause_level,proto3" json:"risk_pause_level,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// 归属用户（JWT sub）：默认只有归属人可见/可用，其他人需显式授权
+	OwnerId string `protobuf:"bytes,35,opt,name=owner_id,proto3" json:"owner_id,omitempty"`
+	// 租户隔离键：跨租户互不可见
+	TenantId      string `protobuf:"bytes,36,opt,name=tenant_id,proto3" json:"tenant_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *AgentDef) Reset() {
@@ -365,6 +369,20 @@ func (x *AgentDef) GetApprovalTimeoutHours() int32 {
 func (x *AgentDef) GetRiskPauseLevel() string {
 	if x != nil {
 		return x.RiskPauseLevel
+	}
+	return ""
+}
+
+func (x *AgentDef) GetOwnerId() string {
+	if x != nil {
+		return x.OwnerId
+	}
+	return ""
+}
+
+func (x *AgentDef) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
 	}
 	return ""
 }
@@ -2580,7 +2598,7 @@ var File_agentfactory_v1_agentfactory_proto protoreflect.FileDescriptor
 
 const file_agentfactory_v1_agentfactory_proto_rawDesc = "" +
 	"\n" +
-	"\"agentfactory/v1/agentfactory.proto\x12\x0fagentfactory.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\xc6\b\n" +
+	"\"agentfactory/v1/agentfactory.proto\x12\x0fagentfactory.v1\x1a\x1cgoogle/api/annotations.proto\x1a\x1fgoogle/api/field_behavior.proto\"\x80\t\n" +
 	"\bAgentDef\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x1c\n" +
 	"\tagent_key\x18\x02 \x01(\tR\tagent_key\x12\x12\n" +
@@ -2628,7 +2646,9 @@ const file_agentfactory_v1_agentfactory_proto_rawDesc = "" +
 	"\fauto_compose\x18\x1f \x01(\bR\fauto_compose\x12*\n" +
 	"\x10require_approval\x18  \x03(\tR\x10require_approval\x126\n" +
 	"\x16approval_timeout_hours\x18! \x01(\x05R\x16approval_timeout_hours\x12*\n" +
-	"\x10risk_pause_level\x18\" \x01(\tR\x10risk_pause_level\"\xcd\x06\n" +
+	"\x10risk_pause_level\x18\" \x01(\tR\x10risk_pause_level\x12\x1a\n" +
+	"\bowner_id\x18# \x01(\tR\bowner_id\x12\x1c\n" +
+	"\ttenant_id\x18$ \x01(\tR\ttenant_id\"\xcd\x06\n" +
 	"\n" +
 	"AgentInput\x12\x1c\n" +
 	"\tagent_key\x18\x01 \x01(\tR\tagent_key\x12\x17\n" +

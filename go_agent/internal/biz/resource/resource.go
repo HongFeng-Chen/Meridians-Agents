@@ -181,16 +181,32 @@ type SpaceAuthorizer interface {
 	AllowedSpaceIDs(ctx context.Context, p *principal.Principal) ([]string, error)
 }
 
+// UserTenantResolver 用户名册查询（由 data 层实现）。
+//
+// 用于显式授权时的租户硬校验：把资源 share 给某个用户前，必须确认该用户
+// 确实登记在资源所属租户下。只按 principal_id 写 grant、不查名册，会让
+// 跨租户用户拿到一条「看起来有效」的授权（虽然 Check 仍会拒绝，但脏数据
+// 会出现在授权列表里，且一旦目标用户后来迁入该租户就意外获得权限）。
+type UserTenantResolver interface {
+	// ExistsInTenant 判断 username 是否为该租户下启用状态的成员。
+	ExistsInTenant(ctx context.Context, tenantID, username string) (bool, error)
+}
+
 // UseCase 资源注册与授权。
 type UseCase struct {
-	repo   Repo
-	spaces SpaceAuthorizer
+	repo         Repo
+	spaces       SpaceAuthorizer
+	userResolver UserTenantResolver
 }
 
 // NewUseCase 构建用例（spaces 可为 nil，此时只按租户/归属/显式授权判定）。
 func NewUseCase(repo Repo, spaces SpaceAuthorizer) *UseCase {
 	return &UseCase{repo: repo, spaces: spaces}
 }
+
+// SetUserTenantResolver 注入用户名册校验（nil 时跳过 user 主体的租户校验，
+// 仅供单测；生产装配必须注入，否则无法保证「不能共享到其他租户的用户」）。
+func (u *UseCase) SetUserTenantResolver(r UserTenantResolver) { u.userResolver = r }
 
 // Register 登记资源。已存在同 ID 资源时返回 ErrConflict——
 // 更新必须走 Update，否则版本号会静默丢失。
@@ -325,6 +341,19 @@ func (u *UseCase) List(ctx context.Context, p *principal.Principal, f Filter) ([
 	return out, nil
 }
 
+// ListRegisteredIDs 列出已登记资源的 ID（不做权限过滤，供业务层做「未登记兼容」判定）。
+func (u *UseCase) ListRegisteredIDs(ctx context.Context, resourceType string) ([]string, error) {
+	rows, err := u.repo.List(ctx, Filter{ResourceType: strings.TrimSpace(resourceType), Limit: 10000})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.ResourceID)
+	}
+	return out, nil
+}
+
 // Delete 删除资源（仅归属人或具备 manage_permission 的主体）。
 func (u *UseCase) Delete(ctx context.Context, p *principal.Principal, resourceID string) error {
 	ok, err := u.Check(ctx, p, resourceID, ActionDelete)
@@ -376,6 +405,18 @@ func (u *UseCase) Grant(ctx context.Context, p *principal.Principal, resourceID,
 	}
 	if principalType == PrincipalTenant && principalID != r.TenantID {
 		return fmt.Errorf("%w: 不能把租户资源授权给其他租户", ErrForbidden)
+	}
+	// 用户主体：必须在资源所属租户的成员名册里且处于启用状态。
+	// 这是「允许当前租户内用户共享、不允许跨租户共享」的收口点——
+	// 不在这里拦住，users 表里没有的人也能拿到一条 grant 脏数据。
+	if principalType == PrincipalUser && u.userResolver != nil {
+		ok, err := u.userResolver.ExistsInTenant(ctx, r.TenantID, principalID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("%w: 只能共享给当前租户（%s）内启用的用户", ErrForbidden, r.TenantID)
+		}
 	}
 	now := time.Now()
 	for _, a := range actions {

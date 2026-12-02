@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { agentfactory, llm } from '../api.js';
+import { admin, agentfactory, llm, v2 } from '../api.js';
 import { Alert, Badge, EmptyState, FormDrawer, GRAPH_GROUPS, GRAPH_HINTS, GRAPH_LABELS, Pagination, Panel, Spinner, StatCard, usePagedList } from '../components/UI.jsx';
 import AgentFlow from '../components/AgentFlow.jsx';
 import { IconBrain, IconRefresh, IconSearch, IconSpark, IconTrash } from '../components/Icons.jsx';
@@ -275,6 +275,13 @@ export default function Agents() {
   const [query, setQuery] = useState('');
   const [hits, setHits] = useState([]);
 
+  // 可使用人员（共享）：抽屉目标 Agent + 同租户用户列表 + 当前共享清单 + 待添加用户名
+  const [shareTarget, setShareTarget] = useState(null);
+  const [shareUsers, setShareUsers] = useState([]);
+  const [shares, setShares] = useState([]);
+  const [sharePick, setSharePick] = useState('');
+  const [shareError, setShareError] = useState('');
+
   // 列表筛选：关键词 + 角色 + 执行图 + 状态
   const [listFilter, setListFilter] = useState({ kw: '', role: '', graph: '', state: '' });
   const filteredAgents = agents.filter((d) => {
@@ -440,6 +447,48 @@ export default function Agents() {
     await loadBase();
   };
 
+  // —— 可使用人员 ——
+  const openShares = async (d) => {
+    setShareTarget(d); setSharePick(''); setShareError(''); setShares([]);
+    try {
+      const [us, ss] = await Promise.all([
+        admin.listUsers({ limit: 200 }).catch(() => ({ users: [] })),
+        v2.agentShares(d.agent_key),
+      ]);
+      setShareUsers(us.users || []);
+      setShares(ss.shares || []);
+    } catch (e) { setShareError(String(e?.message || e)); }
+  };
+
+  const reloadShares = async () => {
+    if (!shareTarget) return;
+    try {
+      const ss = await v2.agentShares(shareTarget.agent_key);
+      setShares(ss.shares || []);
+    } catch (e) { setShareError(String(e?.message || e)); }
+  };
+
+  const grantShare = async () => {
+    if (!shareTarget || !sharePick) return;
+    setShareError('');
+    try {
+      await v2.grantAgent({ agent_key: shareTarget.agent_key, username: sharePick });
+      setSharePick('');
+      await reloadShares();
+      setNotice(`已将 ${shareTarget.name} 共享给 ${sharePick}`);
+    } catch (e) { setShareError(String(e?.message || e)); }
+  };
+
+  const revokeShare = async (username) => {
+    if (!shareTarget || !window.confirm(`撤销 ${username} 对「${shareTarget.name}」的使用权限？`)) return;
+    setShareError('');
+    try {
+      await v2.revokeAgent(shareTarget.agent_key, username);
+      await reloadShares();
+      setNotice(`已撤销 ${username} 的使用权限`);
+    } catch (e) { setShareError(String(e?.message || e)); }
+  };
+
   const createByLLM = async () => {
     const res = await act('llm-create', () => agentfactory.createAgentByLLM({ requirement: llmReq }));
     if (!res) return;
@@ -537,6 +586,9 @@ export default function Agents() {
             </button>
             <button className="btn ghost sm" type="button" onClick={() => { setForm(formFrom(d)); setFormTab('basic'); setError(''); setShowForm(true); }}>
               编辑
+            </button>
+            <button className="btn ghost sm" type="button" onClick={() => openShares(d)} title="指定可使用人员（仅当前租户内用户）">
+              共享
             </button>
             <button className="btn ghost sm" type="button" disabled={busy === `tg-${d.id}`} onClick={() => toggleAgent(d)}>
               {d.enabled ? '停用' : '启用'}
@@ -1360,6 +1412,57 @@ export default function Agents() {
           )}
           {query && hits.length === 0 && !busy && <EmptyState icon={IconBrain} title="没有匹配的 Agent" desc="换个说法，或先创建能干这活的 Agent" />}
         </Panel>
+      )}
+
+      {/* 可使用人员：默认只有归属人可用，可共享给当前租户内其他用户 */}
+      {shareTarget && (
+        <FormDrawer
+          title={`可使用人员 · ${shareTarget.name}`}
+          desc="默认只有创建人可用；共享后同租户用户可查看并运行该 Agent，但不能修改/删除/再共享"
+          onClose={() => setShareTarget(null)}
+          width="min(620px, 94vw)"
+        >
+          <div className="stack">
+            <div className="detail-meta">
+              <Badge tone="default">归属人</Badge>
+              <span className="mono">{shareTarget.owner_id || 'default'}</span>
+              <Badge tone="teal">租户</Badge>
+              <span className="mono">{shareTarget.tenant_id || 'public'}</span>
+            </div>
+            {shareError && <Alert tone="error">{shareError}</Alert>}
+            <div className="perm-sec-title">已共享用户</div>
+            {shares.length === 0 ? (
+              <p className="muted">尚未共享给其他人。</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {shares.map((s) => (
+                  <div key={s.username} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="mono" style={{ flex: 1 }}>{s.username}</span>
+                    <Badge tone="default">{s.action}</Badge>
+                    <button className="btn danger sm" type="button" onClick={() => revokeShare(s.username)}>撤销</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="perm-sec-title">添加用户</div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <select className="input" style={{ flex: 1 }} value={sharePick} onChange={(e) => setSharePick(e.target.value)}>
+                <option value="">选择当前租户内用户…</option>
+                {shareUsers
+                  .filter((u) => u.username !== shareTarget.owner_id && !shares.some((s) => s.username === u.username))
+                  .map((u) => (
+                    <option key={u.username} value={u.username}>
+                      {u.display_name || u.username} ({u.username})
+                    </option>
+                  ))}
+              </select>
+              <button className="btn primary sm" type="button" disabled={!sharePick} onClick={grantShare}>共享</button>
+            </div>
+            <p className="muted" style={{ marginTop: -4 }}>
+              只能共享给当前租户成员名册中启用的用户；其他租户的用户无法被添加。
+            </p>
+          </div>
+        </FormDrawer>
       )}
     </div>
   );

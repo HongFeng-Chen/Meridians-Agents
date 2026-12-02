@@ -280,6 +280,47 @@ func TestGrantAcrossTenantRejected(t *testing.T) {
 	}
 }
 
+// 用户主体授权：目标用户必须在资源所属租户的名册里且启用。
+// 这是「可共享给同租户用户、禁止跨租户」的核心硬规则。
+type fakeUserResolver struct {
+	users map[string]bool // tenantID/username -> 启用
+}
+
+func (f *fakeUserResolver) ExistsInTenant(_ context.Context, tenantID, username string) (bool, error) {
+	return f.users[tenantID+"/"+username], nil
+}
+
+func TestGrantUserMustBeInSameTenant(t *testing.T) {
+	repo := newFakeRepo()
+	uc := NewUseCase(repo, nil)
+	uc.SetUserTenantResolver(&fakeUserResolver{users: map[string]bool{
+		"acme/bob": true, // 同租户、启用
+		// "other/eve" 不在名册；"acme/disabled" 已停用
+	}})
+	alice := user("alice", "acme")
+	r := newRes(uc, t, alice, &Resource{ResourceID: "agent:demo", ResourceType: TypeAgent, TenantID: "acme"})
+	ctx := ctxWith(alice)
+
+	// 同租户启用用户：允许
+	if err := uc.Grant(ctx, alice, r.ResourceID, PrincipalUser, "bob", []string{ActionRead, ActionExecute}, EffectAllow); err != nil {
+		t.Fatalf("同租户用户应可共享，实际 %v", err)
+	}
+	// 其他租户用户：拒绝（即使 principal_id 相同，名册里没有该租户下的记录）
+	if err := uc.Grant(ctx, alice, r.ResourceID, PrincipalUser, "eve", []string{ActionRead}, EffectAllow); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("跨租户用户应拒绝，实际 %v", err)
+	}
+	// 同租户但停用：拒绝
+	if err := uc.Grant(ctx, alice, r.ResourceID, PrincipalUser, "disabled", []string{ActionRead}, EffectAllow); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("停用用户应拒绝，实际 %v", err)
+	}
+	// 无 resolver 时跳过校验（仅单测兼容）：保持原有行为不炸
+	uc2 := NewUseCase(newFakeRepo(), nil)
+	r2 := newRes(uc2, t, alice, &Resource{ResourceID: "agent:demo2", ResourceType: TypeAgent, TenantID: "acme"})
+	if err := uc2.Grant(ctx, alice, r2.ResourceID, PrincipalUser, "anyone", []string{ActionRead}, EffectAllow); err != nil {
+		t.Fatalf("未注入 resolver 时应放行，实际 %v", err)
+	}
+}
+
 // 未知资源按「无权」处理（不暴露是否存在）。
 func TestUnknownResourceDenied(t *testing.T) {
 	uc := NewUseCase(newFakeRepo(), nil)

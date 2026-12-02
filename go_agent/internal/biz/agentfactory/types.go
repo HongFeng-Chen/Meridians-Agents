@@ -326,6 +326,10 @@ type AgentDef struct {
 	Source string `json:"source"`
 	// Version 定义版本号，每次更新 +1（为回滚预留）
 	Version int `json:"version"`
+	// OwnerID 归属用户（JWT sub）：默认只有归属人可见/可用，其他人须显式授权
+	OwnerID string `json:"owner_id"`
+	// TenantID 租户隔离键：跨租户互不可见
+	TenantID string `json:"tenant_id"`
 	// Enabled 启用状态，停用后不可被委派/召回
 	Enabled bool `json:"enabled"`
 	// Vectorized 是否已写入向量注册表
@@ -644,6 +648,12 @@ type DefFilter struct {
 	Enabled *bool
 	IDs     []uint64
 	Limit   int
+
+	// VisibleKeys 非空时只列这些 agent_key（资源级授权过滤：归属人 + 被显式授权者）。
+	// nil = 不过滤（管理员视图 / 内部调度链路）。
+	VisibleKeys []string
+	// TenantID 非空时只列该租户的 Agent（服务层强制取当前令牌租户）。
+	TenantID string
 }
 
 // —— 能力 ——

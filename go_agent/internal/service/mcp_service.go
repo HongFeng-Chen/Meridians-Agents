@@ -15,6 +15,7 @@ import (
 	v1 "go_agent/api/mcp/v1"
 	"go_agent/internal/biz/audit"
 	"go_agent/internal/biz/mcp"
+	"go_agent/internal/pkg/principal"
 )
 
 // MCPService MCP 管理面
@@ -262,13 +263,17 @@ func (s *MCPService) SetMCPClient(ctx context.Context, req *v1.SetMCPClientReque
 
 // ListMCPTools 工具列表。
 func (s *MCPService) ListMCPTools(ctx context.Context, req *v1.ListMCPToolsRequest) (*v1.ListMCPToolsReply, error) {
+	// 资源级可见性：普通用户只能检索自己添加或被共享的服务的工具；
+	// 管理员保持全量视角（管理面需要看所有服务）。运行时判权在 CallTool 收口。
+	p := principal.From(ctx)
 	list, err := s.uc.ListTools(ctx, mcp.ToolFilter{
-		ServerID:   req.GetMcpServerId(),
-		Namespace:  req.GetNamespace(),
-		Keyword:    req.GetQ(),
-		Enabled:    parseBoolFilter(req.GetEnabled()),
-		Vectorized: parseBoolFilter(req.GetVectorized()),
-		Limit:      int(req.GetLimit()),
+		ServerID:       req.GetMcpServerId(),
+		Namespace:      req.GetNamespace(),
+		Keyword:        req.GetQ(),
+		Enabled:        parseBoolFilter(req.GetEnabled()),
+		Vectorized:     parseBoolFilter(req.GetVectorized()),
+		Limit:          int(req.GetLimit()),
+		OnlyAccessible: p == nil || !p.Admin,
 	})
 	if err != nil {
 		return nil, mapMCPErr(err)
@@ -440,6 +445,8 @@ func toMCPServer(s *mcp.Server, withTools bool) *v1.MCPServer {
 		HealthCheckInterval: s.HealthCheckInterval,
 		ProxyConfig:         mcp.MaskProxyConfig(s.ProxyConfig),
 		HasCredentials:      mcp.ServerHasCredentials(s),
+		OwnerId:             s.OwnerID,
+		TenantId:            s.TenantID,
 		ToolCount:           int32(s.ToolCount),
 		Status:              toMCPStatus(s.Status),
 		CreatedAt:           formatTS(s.CreatedAt),

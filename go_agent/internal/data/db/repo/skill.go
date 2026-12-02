@@ -319,6 +319,8 @@ func skillToPO(s *skill.Skill) *models.SkillPO {
 		ExecutionSpec: encodeSpec(s.Execution),
 		FileCount:     len(s.Files),
 		Size:          s.Size,
+		OwnerID:       s.OwnerID,
+		TenantID:      s.TenantID,
 		InstalledAt:   time.Now(),
 	}
 }
@@ -340,6 +342,8 @@ func skillSummaryToBiz(po *models.SkillPO) *skill.Skill {
 		Execution:   decodeSpec(po.ExecutionSpec),
 		InstalledAt: po.InstalledAt,
 		UpdatedAt:   po.UpdatedAt,
+		OwnerID:     po.OwnerID,
+		TenantID:    po.TenantID,
 	}
 }
 

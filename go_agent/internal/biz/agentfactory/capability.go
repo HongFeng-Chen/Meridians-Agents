@@ -23,6 +23,7 @@ import (
 	"go_agent/internal/biz/mcp"
 	"go_agent/internal/biz/skill"
 	"go_agent/internal/pkg/identity"
+	"go_agent/internal/pkg/principal"
 	"go_agent/internal/pkg/trace"
 )
 
@@ -75,9 +76,9 @@ func (c *Catalog) Schemas(ctx context.Context) ([]CapabilitySchema, error) {
 		})
 	}
 
-	// MCP 工具能力
+	// MCP 工具能力：只暴露当前用户有权使用的服务下的工具（自己添加或被共享）。
 	if c.tools != nil {
-		tools, err := c.tools.ListTools(ctx, mcp.ToolFilter{Enabled: boolPtr(true), Limit: 500})
+		tools, err := c.tools.ListTools(ctx, mcp.ToolFilter{Enabled: boolPtr(true), Limit: 500, OnlyAccessible: true})
 		if err != nil {
 			return nil, fmt.Errorf("列出 MCP 工具失败: %w", err)
 		}
@@ -99,7 +100,8 @@ func (c *Catalog) Schemas(ctx context.Context) ([]CapabilitySchema, error) {
 	//   async  —— 提交异步任务，拿 execution_id 后用 skill:status 查
 	if c.skills != nil {
 		hasAsync := false
-		if sks, err := c.skills.List(ctx, skill.Filter{Enabled: boolPtr(true), Limit: 200}); err == nil {
+		// OnlyAccessible：能力目录只展示当前用户自己安装或被共享的技能。
+		if sks, err := c.skills.List(ctx, skill.Filter{Enabled: boolPtr(true), Limit: 200, OnlyAccessible: true}); err == nil {
 			for _, sk := range sks {
 				desc := sk.Description
 				if desc == "" {
@@ -337,6 +339,17 @@ func (u *UseCase) skillCapability(ctx context.Context, name string, args map[str
 	sk, err := u.catalog.skills.Get(ctx, name)
 	if err != nil {
 		return "", fmt.Errorf("读取技能 %s 失败: %w", name, err)
+	}
+	// 执行前判权（与 mcp.CallTool 同策略）：只有归属人与被共享的同租户用户能执行。
+	// 未登记技能（历史数据）由 CanUse 兼容放行。
+	if checker, ok := u.catalog.skills.(skill.AccessChecker); ok {
+		useOK, aerr := checker.CanUse(ctx, principal.From(ctx), name)
+		if aerr != nil {
+			return "", fmt.Errorf("技能 %s 判权失败: %w", name, aerr)
+		}
+		if !useOK {
+			return "", fmt.Errorf("%w: %s", skill.ErrAccessDenied, name)
+		}
 	}
 	if !sk.Enabled {
 		return "", fmt.Errorf("技能 %s 未启用，请先到技能管理启用", name)

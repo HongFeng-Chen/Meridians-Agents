@@ -82,6 +82,10 @@ message AgentDef {
   int32 approval_timeout_hours = 33 [json_name = "approval_timeout_hours"];
   // 风险评估转人工阈值：none（默认）| high（高危不拦截而转人工审批）
   string risk_pause_level = 34 [json_name = "risk_pause_level"];
+  // 归属用户（JWT sub）：默认只有归属人可见/可用，其他人需显式授权
+  string owner_id = 35 [json_name = "owner_id"];
+  // 租户隔离键：跨租户互不可见
+  string tenant_id = 36 [json_name = "tenant_id"];
 }
 
 // AgentInput 创建/更新定义的入参

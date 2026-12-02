@@ -69,6 +69,12 @@ type AgentDefPO struct {
 	Enabled bool `gorm:"column:is_enabled;not null;default:true;index:idx_agent_defs_enabled" json:"is_enabled"`
 	// Vectorized 是否已写入向量注册表
 	Vectorized bool `gorm:"column:is_vectorized;not null;default:false" json:"is_vectorized"`
+	// OwnerID Agent 归属用户（JWT sub）：默认只有归属人可见/可用，其他人需显式授权。
+	// 默认 'default' 兼容认证未启用时的单机开发态与历史数据。
+	OwnerID string `gorm:"column:owner_id;size:128;not null;default:'default';index:idx_agent_defs_owner" json:"owner_id"`
+	// TenantID 租户隔离键：跨租户互不可见，即使 username 相同。
+	// 默认 'public'：加列时历史行按默认值回填，不会变成「谁都能看」。
+	TenantID string `gorm:"column:tenant_id;size:128;not null;default:'public';index:idx_agent_defs_tenant" json:"tenant_id"`
 
 	CreatedAt time.Time      `gorm:"column:created_at;not null" json:"created_at"`
 	UpdatedAt time.Time      `gorm:"column:updated_at;not null" json:"updated_at"`

@@ -237,6 +237,13 @@ func wireApp(confServer *conf.Server, confData *conf.Data, security *conf.Securi
 		return nil, nil, err
 	}
 	resourceUseCase := resource.NewUseCase(resourceRepo, spaceUseCase)
+	// 资源授权的用户名册校验：share 给某个用户前必须确认其在资源所属租户下且启用。
+	resourceUseCase.SetUserTenantResolver(repo2.NewUserTenantLookup(confData, dbData))
+	// MCP 服务/工具的资源级访问控制：归属默认当前用户，共享限定同租户。
+	// 用 setter 注入避开 mcpUseCase 先于 resourceUseCase 创建的装配顺序。
+	mcpUseCase.SetServerAccess(data.NewMCPServerAccess(resourceUseCase))
+	// 技能的资源级访问控制：与 MCP 同一套 resource.UseCase 体系。
+	skillUseCase.SetSkillAccess(data.NewSkillAccess(resourceUseCase))
 	options := data.NewAgentFactoryOptions(confData, security)
 	agentfactoryUseCase, err := data.NewAgentFactoryUseCase(agentfactoryRepo, agentfactoryVectorStore, agentFactoryCache, taskLock, manager, embeddingClient, mcpUseCase, skillUseCase, useCase, mediaManager, workerRepo, resourceUseCase, options)
 	if err != nil {
@@ -245,7 +252,7 @@ func wireApp(confServer *conf.Server, confData *conf.Data, security *conf.Securi
 		cleanup()
 		return nil, nil, err
 	}
-	agentFactoryService := service.NewAgentFactoryService(agentfactoryUseCase)
+	agentFactoryService := service.NewAgentFactoryService(agentfactoryUseCase, resourceUseCase)
 	llmCallQueryService := service.NewLLMCallQueryService(manager)
 	historyService := service.NewHistoryService(historyUseCase)
 	aiplatformRepo, err := repo2.NewAIPlatformRepo(confData, dbData)

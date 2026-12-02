@@ -4,18 +4,24 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	v1 "go_agent/api/agentfactory/v1"
 	"go_agent/internal/biz/agentfactory"
+	"go_agent/internal/biz/resource"
 	"go_agent/internal/pkg/identity"
+	"go_agent/internal/pkg/principal"
+
+	kerrors "github.com/go-kratos/kratos/v3/errors"
 )
 
 type AgentFactoryService struct {
 	v1.UnimplementedAgentFactoryServiceServer
 
-	uc *agentfactory.UseCase
+	uc    *agentfactory.UseCase
+	resUC *resource.UseCase
 }
 
 var (
@@ -23,8 +29,57 @@ var (
 	_ v1.AgentFactoryServiceServer     = (*AgentFactoryService)(nil)
 )
 
-func NewAgentFactoryService(uc *agentfactory.UseCase) *AgentFactoryService {
-	return &AgentFactoryService{uc: uc}
+func NewAgentFactoryService(uc *agentfactory.UseCase, resUC *resource.UseCase) *AgentFactoryService {
+	return &AgentFactoryService{uc: uc, resUC: resUC}
+}
+
+// agentResourceID Agent 在统一资源模型中的 ID（与运行时二次授权 agentfactory/authz.go 一致）。
+func agentResourceID(agentKey string) string { return "agent:" + strings.TrimSpace(agentKey) }
+
+// registerAgentResource 创建 Agent 后登记资源：归属人 = 当前令牌主体，租户 = 当前令牌租户。
+// 登记失败必须回滚 Agent 定义，否则会出现「创建成功但没人能再管理」的孤儿。
+func (s *AgentFactoryService) registerAgentResource(ctx context.Context, def *v1.AgentDef) error {
+	if s.resUC == nil || def == nil {
+		return nil
+	}
+	p := principal.From(ctx)
+	_, err := s.resUC.Register(ctx, p, &resource.Resource{
+		ResourceID:   agentResourceID(def.GetAgentKey()),
+		ResourceType: resource.TypeAgent,
+		TenantID:     p.TenantID,
+		OwnerID:      p.SubjectID,
+		Name:         def.GetName(),
+		Description:  def.GetDescription(),
+		Visibility:   resource.VisibilityPrivate,
+	})
+	return err
+}
+
+// requireAgentPermission Agent 级资源判权（read/execute/update/delete）。
+// 管理员保持全平台能力；未登记的历史 Agent 放行（兼容升级，与运行时二次授权同策略）。
+func (s *AgentFactoryService) requireAgentPermission(ctx context.Context, agentKey, action string) error {
+	if s.resUC == nil {
+		return nil
+	}
+	if identity.AdminAllowed(ctx) {
+		return nil
+	}
+	rid := agentResourceID(agentKey)
+	registered, err := s.resUC.Registered(ctx, rid)
+	if err != nil {
+		return err
+	}
+	if !registered {
+		return nil
+	}
+	ok, err := s.resUC.Check(ctx, principal.From(ctx), rid, action)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return kerrors.Forbidden("FORBIDDEN", "无权"+action+"该 Agent（需归属人或被共享授权）")
+	}
+	return nil
 }
 
 // ———— 统计与能力 ————
@@ -77,6 +132,47 @@ func (s *AgentFactoryService) ListAgentDefs(ctx context.Context, req *v1.ListAge
 		Limit:   int(req.GetLimit()),
 	}
 	f.Enabled = parseBoolFilter(req.GetEnabled())
+	// 归属过滤：管理员看全部；普通用户按租户 + 资源级授权过滤。
+	// 未登记的历史 Agent（升级前创建的）保持可见，避免升级即丢数据。
+	if !identity.AdminAllowed(ctx) {
+		p := principal.From(ctx)
+		f.TenantID = p.TenantID
+		registered, err := s.resUC.ListRegisteredIDs(ctx, resource.TypeAgent)
+		if err != nil {
+			return nil, mapAgentFactoryErr(err)
+		}
+		visible, err := s.resUC.List(ctx, p, resource.Filter{ResourceType: resource.TypeAgent})
+		if err != nil {
+			return nil, mapAgentFactoryErr(err)
+		}
+		known := make(map[string]bool, len(registered))
+		for _, rid := range registered {
+			known[rid] = true
+		}
+		keys := make([]string, 0, len(visible))
+		for _, r := range visible {
+			keys = append(keys, strings.TrimPrefix(r.ResourceID, "agent:"))
+		}
+		// 历史 Agent（没有 resource_metadata 记录）按 owner 字段兜底：
+		// owner 为空/default 视为同租户可见，其他归属人不可见。
+		defs, err := s.uc.ListDefs(ctx, agentfactory.DefFilter{TenantID: p.TenantID, Limit: 1000})
+		if err != nil {
+			return nil, mapAgentFactoryErr(err)
+		}
+		granted := make(map[string]bool, len(keys))
+		for _, k := range keys {
+			granted[k] = true
+		}
+		for _, d := range defs {
+			if granted[d.AgentKey] {
+				continue // 已在 visible 列表里
+			}
+			if !known[agentResourceID(d.AgentKey)] && (d.OwnerID == "" || d.OwnerID == "default") {
+				keys = append(keys, d.AgentKey)
+			}
+		}
+		f.VisibleKeys = keys
+	}
 	defs, err := s.uc.ListDefs(ctx, f)
 	if err != nil {
 		return nil, mapAgentFactoryErr(err)
@@ -93,7 +189,13 @@ func (s *AgentFactoryService) CreateAgentDef(ctx context.Context, req *v1.AgentI
 	if err != nil {
 		return nil, mapAgentFactoryErr(err)
 	}
-	return toAgentDef(def), nil
+	out := toAgentDef(def)
+	if err := s.registerAgentResource(ctx, out); err != nil {
+		// 回滚：登记失败等价于「Agent 创建失败」，不能留下不可管理的孤儿
+		_ = s.uc.DeleteDef(ctx, def.ID)
+		return nil, kerrors.InternalServer("AGENT_REGISTER_FAILED", fmt.Sprintf("登记 Agent 资源授权失败: %v", err))
+	}
+	return out, nil
 }
 
 func (s *AgentFactoryService) CreateAgentByLLM(ctx context.Context, req *v1.CreateAgentByLLMRequest) (*v1.CreateAgentByLLMReply, error) {
@@ -101,7 +203,12 @@ func (s *AgentFactoryService) CreateAgentByLLM(ctx context.Context, req *v1.Crea
 	if err != nil {
 		return nil, mapAgentFactoryErr(err)
 	}
-	return &v1.CreateAgentByLLMReply{Agent: toAgentDef(def), RawOutput: raw}, nil
+	out := toAgentDef(def)
+	if err := s.registerAgentResource(ctx, out); err != nil {
+		_ = s.uc.DeleteDef(ctx, def.ID)
+		return nil, kerrors.InternalServer("AGENT_REGISTER_FAILED", fmt.Sprintf("登记 Agent 资源授权失败: %v", err))
+	}
+	return &v1.CreateAgentByLLMReply{Agent: out, RawOutput: raw}, nil
 }
 
 func (s *AgentFactoryService) SearchAgentDefs(ctx context.Context, req *v1.SearchAgentDefsRequest) (*v1.SearchAgentDefsReply, error) {
@@ -137,12 +244,29 @@ func (s *AgentFactoryService) GetAgentDef(ctx context.Context, req *v1.GetAgentD
 	if err != nil {
 		return nil, mapAgentFactoryErr(err)
 	}
+	if err := s.requireAgentPermission(ctx, def.AgentKey, resource.ActionRead); err != nil {
+		return nil, err
+	}
 	return toAgentDef(def), nil
 }
 
 func (s *AgentFactoryService) UpdateAgentDef(ctx context.Context, req *v1.UpdateAgentDefRequest) (*v1.AgentDef, error) {
 	if req.GetInput() == nil {
 		return nil, badRequest("input 必填")
+	}
+	old, err := s.uc.GetDef(ctx, req.GetId())
+	if err != nil {
+		return nil, mapAgentFactoryErr(err)
+	}
+	if err := s.requireAgentPermission(ctx, old.AgentKey, resource.ActionUpdate); err != nil {
+		return nil, err
+	}
+	// 已登记资源的 agent_key 是授权锚点（资源 ID = agent:<key>，共享授权也挂在它上面），
+	// 改名会让所有共享授权与运行时判权失配，和 resource 模型「归属/租户不可改」同理，禁止改名。
+	if newKey := strings.TrimSpace(req.GetInput().GetAgentKey()); newKey != "" && newKey != old.AgentKey {
+		if registered, rerr := s.resUC.Registered(ctx, agentResourceID(old.AgentKey)); rerr == nil && registered {
+			return nil, kerrors.BadRequest("AGENT_KEY_IMMUTABLE", "已登记的 Agent 不允许修改标识（agent_key 是共享授权的锚点）")
+		}
 	}
 	def, err := s.uc.UpdateDef(ctx, req.GetId(), agentInputFromProto(req.GetInput()))
 	if err != nil {
@@ -152,10 +276,16 @@ func (s *AgentFactoryService) UpdateAgentDef(ctx context.Context, req *v1.Update
 }
 
 func (s *AgentFactoryService) DeleteAgentDef(ctx context.Context, req *v1.DeleteAgentDefRequest) (*v1.DeleteAgentDefReply, error) {
-	// Agent 定义是共享资产（没有 owner 字段，列表对所有调用方可见），
-	// 删除会把别人正在用的 Agent 一起摘掉，属于平台级操作。
-	if err := requireAdmin(ctx, "agentfactory.def.delete"); err != nil {
+	def, err := s.uc.GetDef(ctx, req.GetId())
+	if err != nil {
+		return nil, mapAgentFactoryErr(err)
+	}
+	// 归属人（或被显式授予 delete/manage_permission）可删；未登记的历史 Agent 需管理员。
+	if err := s.requireAgentPermission(ctx, def.AgentKey, resource.ActionDelete); err != nil {
 		return nil, err
+	}
+	if err := s.resUC.Delete(ctx, principal.From(ctx), agentResourceID(def.AgentKey)); err != nil && !errors.Is(err, resource.ErrNotFound) {
+		return nil, mapAgentFactoryErr(err)
 	}
 	if err := s.uc.DeleteDef(ctx, req.GetId()); err != nil {
 		return nil, mapAgentFactoryErr(err)
@@ -164,8 +294,12 @@ func (s *AgentFactoryService) DeleteAgentDef(ctx context.Context, req *v1.Delete
 }
 
 func (s *AgentFactoryService) ToggleAgentDef(ctx context.Context, req *v1.ToggleAgentDefRequest) (*v1.AgentDef, error) {
-	// 启停是全局生效的（停用后它作为子 Agent 也调不起来），同样是平台级操作
-	if err := requireAdmin(ctx, "agentfactory.def.toggle"); err != nil {
+	old, err := s.uc.GetDef(ctx, req.GetId())
+	if err != nil {
+		return nil, mapAgentFactoryErr(err)
+	}
+	// 启停会影响所有使用者：归属人 / update 授权者可以启停，普通可见者不行
+	if err := s.requireAgentPermission(ctx, old.AgentKey, resource.ActionUpdate); err != nil {
 		return nil, err
 	}
 	def, err := s.uc.ToggleDef(ctx, req.GetId(), req.GetEnabled())
@@ -178,6 +312,18 @@ func (s *AgentFactoryService) ToggleAgentDef(ctx context.Context, req *v1.Toggle
 // ———— 任务 ————
 
 func (s *AgentFactoryService) SubmitTask(ctx context.Context, req *v1.SubmitTaskRequest) (*v1.AgentTask, error) {
+	// 入口判权：未获共享授权的用户不能提交任务（运行时还有二次授权兜底）。
+	key := strings.TrimSpace(req.GetAgentKey())
+	if key == "" && req.GetAgentDefId() > 0 {
+		if def, derr := s.uc.GetDef(ctx, req.GetAgentDefId()); derr == nil {
+			key = def.AgentKey
+		}
+	}
+	if key != "" {
+		if err := s.requireAgentPermission(ctx, key, resource.ActionExecute); err != nil {
+			return nil, err
+		}
+	}
 	task, err := s.uc.SubmitTask(ctx, agentfactory.TaskInput{
 		AgentDefID: req.GetAgentDefId(),
 		AgentKey:   req.GetAgentKey(),
@@ -354,6 +500,8 @@ func toAgentDef(d *agentfactory.AgentDef) *v1.AgentDef {
 		NextRunAt:            formatTS(d.NextRunAt),
 		LastRunAt:            formatTS(d.LastRunAt),
 		Flow:                 d.Flow,
+		OwnerId:              d.OwnerID,
+		TenantId:             d.TenantID,
 	}
 }
 

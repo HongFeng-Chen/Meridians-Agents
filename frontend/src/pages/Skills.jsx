@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { skill } from '../api.js';
+import { skill, v2, admin } from '../api.js';
 import { Alert, Badge, EmptyState, FormDrawer, Pagination, Panel, Spinner, StatCard, usePagedList } from '../components/UI.jsx';
 import HistoryPanel from '../components/HistoryPanel.jsx';
 import SkillDetailDrawer from '../components/SkillDetailDrawer.jsx';
@@ -15,7 +15,7 @@ import {
   isExecutableMode,
   shortTime,
 } from '../components/skillRuntime.js';
-import { IconBox, IconRefresh, IconSearch, IconTrash } from '../components/Icons.jsx';
+import { IconBox, IconRefresh, IconSearch, IconTrash, IconUser } from '../components/Icons.jsx';
 
 const TABS = [
   { key: 'installed', label: '已安装' },
@@ -59,6 +59,13 @@ export default function Skills() {
   // 已安装筛选
   const [modeFilter, setModeFilter] = useState('');
   const [keyword, setKeyword] = useState('');
+
+  // 可使用人员（共享：默认当前用户，可加同租户用户）
+  const [shareTarget, setShareTarget] = useState(null);
+  const [shareUsers, setShareUsers] = useState([]);
+  const [shares, setShares] = useState([]);
+  const [sharePick, setSharePick] = useState('');
+  const [shareError, setShareError] = useState('');
 
   // 执行记录
   const [execFilters, setExecFilters] = useState(EMPTY_EXEC_FILTER);
@@ -206,6 +213,48 @@ export default function Skills() {
     setDetail(null);
     setExecFilters({ ...EMPTY_EXEC_FILTER, skill: skillName || '' });
     setTab('executions');
+  };
+
+  // —— 可使用人员（共享：默认只有安装人可用，可加同租户用户） ——
+  const openShares = async (s) => {
+    setShareTarget(s); setSharePick(''); setShareError(''); setShares([]);
+    try {
+      const [us, ss] = await Promise.all([
+        admin.listUsers({ limit: 200 }).catch(() => ({ users: [] })),
+        v2.skillShares(s.name),
+      ]);
+      setShareUsers(us.users || []);
+      setShares(ss.shares || []);
+    } catch (e) { setShareError(String(e?.message || e)); }
+  };
+
+  const reloadShares = async () => {
+    if (!shareTarget) return;
+    try {
+      const ss = await v2.skillShares(shareTarget.name);
+      setShares(ss.shares || []);
+    } catch (e) { setShareError(String(e?.message || e)); }
+  };
+
+  const grantShare = async () => {
+    if (!shareTarget || !sharePick) return;
+    setShareError('');
+    try {
+      await v2.grantSkill({ skill_name: shareTarget.name, username: sharePick });
+      setSharePick('');
+      await reloadShares();
+      setNotice(`已将「${shareTarget.title || shareTarget.name}」共享给 ${sharePick}`);
+    } catch (e) { setShareError(String(e?.message || e)); }
+  };
+
+  const revokeShare = async (username) => {
+    if (!shareTarget || !window.confirm(`撤销 ${username} 对「${shareTarget.name}」技能的使用权限？`)) return;
+    setShareError('');
+    try {
+      await v2.revokeSkill(shareTarget.name, username);
+      await reloadShares();
+      setNotice(`已撤销 ${username} 的使用权限`);
+    } catch (e) { setShareError(String(e?.message || e)); }
   };
 
   const search = async () => {
@@ -409,6 +458,14 @@ export default function Skills() {
                               }
                             >
                               使用
+                            </button>
+                            <button
+                              className="btn ghost sm"
+                              type="button"
+                              onClick={() => openShares(s)}
+                              title="指定可使用人员（共享给同租户用户）"
+                            >
+                              <IconUser size={14} /> 共享
                             </button>
                             <button
                               className="btn ghost sm"
@@ -887,6 +944,57 @@ export default function Skills() {
             if (tab === 'executions') loadExecutions();
           }}
         />
+      )}
+
+      {/* 可使用人员：默认只有安装人可用，可共享给当前租户内其他用户 */}
+      {shareTarget && (
+        <FormDrawer
+          title={`可使用人员 · ${shareTarget.title || shareTarget.name}`}
+          desc="默认只有安装人可用；共享后同租户用户可在技能目录中看到并使用该技能，但不能启停/卸载/再共享"
+          onClose={() => setShareTarget(null)}
+          width="min(620px, 94vw)"
+        >
+          <div className="stack">
+            <div className="detail-meta">
+              <Badge tone="default">归属人</Badge>
+              <span className="mono">{shareTarget.owner_id || 'default'}</span>
+              <Badge tone="teal">租户</Badge>
+              <span className="mono">{shareTarget.tenant_id || 'public'}</span>
+            </div>
+            {shareError && <Alert tone="error">{shareError}</Alert>}
+            <div className="perm-sec-title">已共享用户</div>
+            {shares.length === 0 ? (
+              <p className="muted">尚未共享给其他人。</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {shares.map((s) => (
+                  <div key={s.username} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="mono" style={{ flex: 1 }}>{s.username}</span>
+                    <Badge tone="default">{s.action}</Badge>
+                    <button className="btn danger sm" type="button" onClick={() => revokeShare(s.username)}>撤销</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="perm-sec-title">添加用户</div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <select className="input" style={{ flex: 1 }} value={sharePick} onChange={(e) => setSharePick(e.target.value)}>
+                <option value="">选择当前租户内用户…</option>
+                {shareUsers
+                  .filter((u) => u.username !== shareTarget.owner_id && !shares.some((s) => s.username === u.username))
+                  .map((u) => (
+                    <option key={u.username} value={u.username}>
+                      {u.display_name || u.username} ({u.username})
+                    </option>
+                  ))}
+              </select>
+              <button className="btn primary sm" type="button" disabled={!sharePick} onClick={grantShare}>共享</button>
+            </div>
+            <p className="muted" style={{ marginTop: -4 }}>
+              只能共享给当前租户成员名册中启用的用户；其他租户的用户无法被添加。
+            </p>
+          </div>
+        </FormDrawer>
       )}
     </div>
   );

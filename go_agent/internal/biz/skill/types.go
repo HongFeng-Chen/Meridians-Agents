@@ -35,6 +35,7 @@ var (
 	ErrInvalidFile   = errors.New("技能文件路径不合法或超出大小限制")
 	ErrHubResponse   = errors.New("技能市场返回内容不合法")
 	ErrInvalidURL    = errors.New("技能包地址不合法（只支持 http/https）")
+	ErrAccessDenied  = errors.New("无权使用该技能（请联系技能归属人共享）")
 
 	// 运行时错误（V2 Skill Runtime）
 	ErrSkillDisabled     = errors.New("技能已停用，启用后才能执行")
@@ -188,6 +189,9 @@ type Skill struct {
 	Execution   ExecutionSpec `json:"execution"`
 	InstalledAt time.Time     `json:"installed_at"`
 	UpdatedAt   time.Time     `json:"updated_at"`
+	// 归属（共享体系）：安装人默认可用，可共享给同租户用户（见 access.go）
+	OwnerID  string `json:"owner_id,omitempty"`
+	TenantID string `json:"tenant_id,omitempty"`
 }
 
 // Mode 归一化后的执行模式（local / remote / async）
@@ -246,6 +250,9 @@ type Filter struct {
 	Source   string
 	Enabled  *bool
 	Limit    int
+	// OnlyAccessible 只返回当前身份可用（自己安装或被共享）的技能；
+	// 聊天/创建 Agent 目录用。access 未接线时该字段不生效（不过滤）。
+	OnlyAccessible bool
 }
 
 // InstallInput 手动安装/上传技能

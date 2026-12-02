@@ -70,6 +70,9 @@ message Skill {
   string updated_at = 16 [json_name = "updated_at"];
   // 执行配置（V2 运行时）
   SkillExecutionSpec execution = 17 [json_name = "execution"];
+  // 归属（共享体系）：安装人默认可用，可共享给同租户用户
+  string owner_id = 18 [json_name = "owner_id"];
+  string tenant_id = 19 [json_name = "tenant_id"];
 }
 
 // SkillInstance Skill Worker 实例。

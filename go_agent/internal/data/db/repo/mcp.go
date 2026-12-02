@@ -475,6 +475,8 @@ func serverToBiz(po *models.MCPServerPO) *mcp.Server {
 		Env:                 decodeMap(po.Env),
 		ProxyConfig:         po.ProxyConfig,
 		HealthCheckInterval: po.HealthCheckInterval,
+		OwnerID:             po.OwnerID,
+		TenantID:            po.TenantID,
 		CreatedAt:           po.CreatedAt,
 		UpdatedAt:           po.UpdatedAt,
 	}
@@ -495,6 +497,8 @@ func serverFromBiz(s *mcp.Server) *models.MCPServerPO {
 		Env:                 encodeMap(s.Env),
 		ProxyConfig:         s.ProxyConfig,
 		HealthCheckInterval: s.HealthCheckInterval,
+		OwnerID:             s.OwnerID,
+		TenantID:            s.TenantID,
 	}
 }
 

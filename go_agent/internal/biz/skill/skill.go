@@ -18,6 +18,7 @@ import (
 	"go_agent/internal/biz/history"
 	"go_agent/internal/conf"
 	"go_agent/internal/pkg/egress"
+	"go_agent/internal/pkg/principal"
 
 	"github.com/go-kratos/kratos/v3/log"
 )
@@ -41,6 +42,9 @@ type UseCase struct {
 	hubLimit int
 	// hist 统一操作历史（技能使用记录，可为 nil：不记录）
 	hist history.Recorder
+
+	// access 技能资源访问控制（共享体系，见 access.go；nil = 未启用）
+	access SkillAccess
 
 	// —— V2 运行时（可从零装配：未接线时只有 local 模式可用） ——
 	rt       RuntimeStore
@@ -118,7 +122,18 @@ func (u *UseCase) List(ctx context.Context, f Filter) ([]Skill, error) {
 	if f.Limit <= 0 || f.Limit > u.hubLimit {
 		f.Limit = u.hubLimit
 	}
-	return u.repo.List(ctx, f)
+	var allowed map[string]bool
+	var err error
+	if f.OnlyAccessible && u.access != nil {
+		if allowed, err = u.accessibleSkillNames(ctx); err != nil {
+			return nil, err
+		}
+	}
+	list, err := u.repo.List(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	return filterSkillsByAccess(list, allowed), nil
 }
 
 // Get 技能详情（含 SKILL.md 与文件列表）
@@ -144,6 +159,23 @@ func (u *UseCase) UseSkill(ctx context.Context, name, purpose string) (*Skill, e
 			})
 		}
 		return nil, err
+	}
+	// 执行前判权：只有归属人与被共享的同租户用户能用（未登记技能兼容放行）。
+	if u.access != nil {
+		ok, aerr := u.access.CanUse(ctx, principal.From(ctx), name)
+		if aerr != nil {
+			return nil, aerr
+		}
+		if !ok {
+			err = ErrAccessDenied
+			if u.hist != nil {
+				u.hist.Record(ctx, &history.Record{
+					Kind: history.KindSkillUse, Ref: name, Query: purpose,
+					Summary: err.Error(), OK: false, LatencyMS: time.Since(start).Milliseconds(),
+				})
+			}
+			return nil, err
+		}
 	}
 	if !s.Enabled {
 		err = fmt.Errorf("skill %s 已停用，启用后才能使用", name)
@@ -176,7 +208,12 @@ func (u *UseCase) Install(ctx context.Context, in InstallInput) (*Skill, error) 
 		return nil, err
 	}
 	s.Source = SourceUpload
+	u.applyOwnership(ctx, s)
 	if err := u.repo.Save(ctx, s); err != nil {
+		return nil, err
+	}
+	// 登记归属（共享锚点）；失败回滚，避免留下无法共享的孤儿技能。
+	if err := u.registerInstalled(ctx, s.Name); err != nil {
 		return nil, err
 	}
 	if s.Enabled {
@@ -322,6 +359,12 @@ func (u *UseCase) Uninstall(ctx context.Context, name string) error {
 	if err := u.repo.Delete(ctx, name); err != nil {
 		return err
 	}
+	// 注销资源授权（含共享清单）：技能卸载后不应残留孤儿 grant。
+	if u.access != nil {
+		if err := u.access.Unregister(ctx, name); err != nil {
+			log.Warn("注销技能资源失败", "skill", name, "err", err)
+		}
+	}
 	u.removeDir(name)
 	return nil
 }
@@ -445,7 +488,11 @@ func (u *UseCase) InstallFromHub(ctx context.Context, in InstallFromHubInput) (*
 	}
 	normalized.Source = SourceHub
 	normalized.SourceURL = hub.BaseURL
+	u.applyOwnership(ctx, normalized)
 	if err := u.repo.Save(ctx, normalized); err != nil {
+		return nil, err
+	}
+	if err := u.registerInstalled(ctx, normalized.Name); err != nil {
 		return nil, err
 	}
 	if normalized.Enabled {
@@ -508,7 +555,11 @@ func (u *UseCase) ImportFromURL(ctx context.Context, in ImportFromURLInput) (*Sk
 	}
 	normalized.Source = SourceURL
 	normalized.SourceURL = raw
+	u.applyOwnership(ctx, normalized)
 	if err := u.repo.Save(ctx, normalized); err != nil {
+		return nil, err
+	}
+	if err := u.registerInstalled(ctx, normalized.Name); err != nil {
 		return nil, err
 	}
 	if normalized.Enabled {

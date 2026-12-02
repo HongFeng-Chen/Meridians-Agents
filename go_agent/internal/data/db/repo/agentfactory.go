@@ -67,6 +67,15 @@ func (r *AgentFactoryRepo) ListDefs(ctx context.Context, f agentfactory.DefFilte
 	if len(f.IDs) > 0 {
 		q = q.Where("id IN ?", f.IDs)
 	}
+	if f.TenantID != "" {
+		q = q.Where("tenant_id = ?", f.TenantID)
+	}
+	if len(f.VisibleKeys) > 0 {
+		q = q.Where("agent_key IN ?", f.VisibleKeys)
+	} else if f.VisibleKeys != nil {
+		// 显式传了空切片 = 当前用户没有任何可见 Agent，直接返回空（别退化成「不过滤 = 全部可见」）
+		return []agentfactory.AgentDef{}, nil
+	}
 	limit := f.Limit
 	if limit <= 0 {
 		limit = 100
@@ -881,6 +890,8 @@ func defToBiz(row models.AgentDefPO) agentfactory.AgentDef {
 		Version:              row.Version,
 		Enabled:              row.Enabled,
 		Vectorized:           row.Vectorized,
+		OwnerID:              row.OwnerID,
+		TenantID:             row.TenantID,
 		Role:                 row.Role,
 		Orchestration:        row.Orchestration,
 		Members:              decodeStrings(row.Members),
@@ -920,6 +931,8 @@ func defFromBiz(d agentfactory.AgentDef) models.AgentDefPO {
 		Version:              d.Version,
 		Enabled:              d.Enabled,
 		Vectorized:           d.Vectorized,
+		OwnerID:              d.OwnerID,
+		TenantID:             d.TenantID,
 		Role:                 d.Role,
 		Orchestration:        d.Orchestration,
 		Members:              encodeStrings(d.Members),

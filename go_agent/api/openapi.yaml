@@ -4570,6 +4570,12 @@ components:
                 risk_pause_level:
                     type: string
                     description: 风险评估转人工阈值：none（默认）| high（高危不拦截而转人工审批）
+                owner_id:
+                    type: string
+                    description: 归属用户（JWT sub）：默认只有归属人可见/可用，其他人需显式授权
+                tenant_id:
+                    type: string
+                    description: 租户隔离键：跨租户互不可见
             description: AgentDef Agent 的可配置定义（数据，不是代码）
         agentfactory.v1.AgentDefHit:
             type: object
@@ -6718,6 +6724,11 @@ components:
                 has_credentials:
                     type: boolean
                     description: "是否配置了凭证（Authorization / token / password 等键存在且非空）。\r\n 读接口只给这个布尔，具体值一律不回显。"
+                owner_id:
+                    type: string
+                    description: 归属与租户：资源级授权锚点（默认创建者可用，同租户共享）。
+                tenant_id:
+                    type: string
             description: MCPServer MCP 服务
         mcp.v1.MCPStats:
             type: object
@@ -8774,6 +8785,11 @@ components:
                     allOf:
                         - $ref: '#/components/schemas/skill.v1.SkillExecutionSpec'
                     description: 执行配置（V2 运行时）
+                owner_id:
+                    type: string
+                    description: 归属（共享体系）：安装人默认可用，可共享给同租户用户
+                tenant_id:
+                    type: string
             description: Skill 技能。
         skill.v1.SkillExecution:
             type: object

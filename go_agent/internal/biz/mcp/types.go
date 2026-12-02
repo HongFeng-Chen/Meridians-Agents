@@ -45,6 +45,8 @@ var (
 	ErrInvalidServer  = errors.New("MCP 服务配置不合法")
 	ErrToolDisabled   = errors.New("工具已停用")
 	ErrEmptyQuery     = errors.New("查询内容不能为空")
+	// ErrAccessDenied MCP 服务/工具对当前用户不可见（未归属或未被共享）
+	ErrAccessDenied = errors.New("无权使用该 MCP 服务（请联系服务归属人共享）")
 )
 
 // Server MCP 服务（DO）
@@ -69,6 +71,10 @@ type Server struct {
 	ProxyConfig string `json:"proxy_config,omitempty"`
 
 	HealthCheckInterval int64 `json:"health_check_interval"`
+
+	// 归属与租户（资源级授权锚点；历史服务为 default/public）
+	OwnerID  string `json:"owner_id"`
+	TenantID string `json:"tenant_id"`
 
 	ToolCount int       `json:"tool_count"`
 	Tools     []Tool    `json:"tools,omitempty"`
@@ -172,6 +178,9 @@ type ToolFilter struct {
 	Vectorized *bool
 	IDs        []uint64
 	Limit      int
+	// OnlyAccessible 为 true 时只返回当前身份有权访问的 MCP 服务下的工具。
+	// 用于聊天/创建 Agent 的能力目录；管理面列表保持 false（全量）。
+	OnlyAccessible bool
 }
 
 // ServerInput 创建/更新服务的入参

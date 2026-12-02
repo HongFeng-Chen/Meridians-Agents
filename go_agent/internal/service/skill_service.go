@@ -14,6 +14,7 @@ import (
 	v1 "go_agent/api/skill/v1"
 	"go_agent/internal/biz/skill"
 	"go_agent/internal/pkg/identity"
+	"go_agent/internal/pkg/principal"
 )
 
 // SkillService 技能管理面。
@@ -46,6 +47,11 @@ func (s *SkillService) ListSkills(ctx context.Context, req *v1.ListSkillsRequest
 	case "0", "false":
 		v := false
 		f.Enabled = &v
+	}
+	// 资源级可见性：普通用户只能检索自己安装或被共享的技能；管理员保持全量视角。
+	// 执行判权在 UseSkill / 任务执行（skillCapability）收口。
+	if p := principal.From(ctx); p == nil || !p.Admin {
+		f.OnlyAccessible = true
 	}
 	list, err := s.uc.List(ctx, f)
 	if err != nil {
@@ -565,6 +571,8 @@ func toSkill(sk *skill.Skill, withBody bool) *v1.Skill {
 		InstalledAt: sk.InstalledAt.Format(timeLayout),
 		UpdatedAt:   sk.UpdatedAt.Format(timeLayout),
 		Execution:   toSpecPB(sk.Execution),
+		OwnerId:     sk.OwnerID,
+		TenantId:    sk.TenantID,
 	}
 	if withBody {
 		out.Content = sk.Content

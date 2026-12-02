@@ -109,6 +109,30 @@ export const v2 = {
   /** 兄弟空间排序：orderedIds 顺序即展示顺序（同一父节点下的兄弟整体重排） */
   reorderSpaces: (orderedIds) => v2Request('PATCH', '/spaces/reorder', {}, { ordered_ids: orderedIds }),
 
+  // —— Agent 可使用人员（共享：仅当前租户内用户） ——
+  /** 列出 Agent 的共享用户（归属人/管理员可用） */
+  agentShares: (agentKey) => v2Get('/agents/shares', { agent_key: agentKey }),
+  /** 共享给同租户用户：{ agent_key, username }（授予 read + execute） */
+  grantAgent: (payload) => v2Request('POST', '/agents/shares', {}, payload),
+  /** 撤销共享：从 Agent 移除该用户 */
+  revokeAgent: (agentKey, username) => v2Request('DELETE', '/agents/shares', { agent_key: agentKey, username }),
+
+  // —— MCP 服务可使用人员（共享：仅当前租户内用户） ——
+  /** 列出 MCP 服务的共享用户（归属人/管理员可用） */
+  mcpShares: (serverName) => v2Get('/mcp/shares', { server_name: serverName }),
+  /** 共享给同租户用户：{ server_name, username }（授予 read + execute，服务下所有工具可用） */
+  grantMCP: (payload) => v2Request('POST', '/mcp/shares', {}, payload),
+  /** 撤销共享：从 MCP 服务移除该用户 */
+  revokeMCP: (serverName, username) => v2Request('DELETE', '/mcp/shares', { server_name: serverName, username }),
+
+  // —— 技能可使用人员（共享：仅当前租户内用户） ——
+  /** 列出技能的共享用户（归属人/管理员可用） */
+  skillShares: (skillName) => v2Get('/skills/shares', { skill_name: skillName }),
+  /** 共享给同租户用户：{ skill_name, username }（授予 read + execute） */
+  grantSkill: (payload) => v2Request('POST', '/skills/shares', {}, payload),
+  /** 撤销共享：从技能移除该用户 */
+  revokeSkill: (skillName, username) => v2Request('DELETE', '/skills/shares', { skill_name: skillName, username }),
+
   // —— 入库执行进度（前端步骤条：抓取→解析→清洗→分块→向量化→写 Milvus→图谱→完成） ——
   /** 在线 URL 导入（progressId 自生成，入库期间用 ingestProgress 轮询） */
   ingestUrl: ({ url, docId = '', source = '', mode = 'both', spaceId = '', progressId = '' } = {}) =>

@@ -434,6 +434,198 @@ func registerV2Routes(srv *khttp.Server, spaceUC *space.UseCase, resUC *resource
 		})
 	})
 
+	// —— Agent 可使用人员（共享）——
+	// 资源 ID 约定 agent:<agent_key>，与运行时二次授权一致。
+	// 共享 = read + execute（可看见、可运行）；update/delete/share 仍归归属人。
+	agentResID := func(key string) string { return "agent:" + strings.TrimSpace(key) }
+
+	r.GET("/agents/shares", func(ctx khttp.Context) error {
+		return withMiddleware(ctx, func(c context.Context) error {
+			key := strings.TrimSpace(ctx.Query().Get("agent_key"))
+			if key == "" {
+				return kerrors.BadRequest("INVALID_ARGUMENT", "agent_key 必填")
+			}
+			list, err := resUC.Grants(c, principal.From(c), agentResID(key))
+			if err != nil {
+				return v2Error(err)
+			}
+			out := make([]map[string]any, 0, len(list))
+			for _, g := range list {
+				if g.PrincipalType == resource.PrincipalUser {
+					out = append(out, map[string]any{"username": g.PrincipalID, "action": g.Action, "effect": g.Effect})
+				}
+			}
+			return ctx.JSON(http.StatusOK, map[string]any{"shares": out, "total": len(out)})
+		})
+	})
+
+	r.POST("/agents/shares", func(ctx khttp.Context) error {
+		return withMiddleware(ctx, func(c context.Context) error {
+			var in struct {
+				AgentKey string `json:"agent_key"`
+				Username string `json:"username"`
+			}
+			if err := decodeJSON(ctx, &in); err != nil {
+				return err
+			}
+			in.AgentKey, in.Username = strings.TrimSpace(in.AgentKey), strings.TrimSpace(in.Username)
+			if in.AgentKey == "" || in.Username == "" {
+				return kerrors.BadRequest("INVALID_ARGUMENT", "agent_key 与 username 必填")
+			}
+			if err := resUC.Grant(c, principal.From(c), agentResID(in.AgentKey),
+				resource.PrincipalUser, in.Username,
+				[]string{resource.ActionRead, resource.ActionExecute}, resource.EffectAllow); err != nil {
+				return v2Error(err)
+			}
+			return ctx.JSON(http.StatusCreated, map[string]any{"ok": true})
+		})
+	})
+
+	r.DELETE("/agents/shares", func(ctx khttp.Context) error {
+		return withMiddleware(ctx, func(c context.Context) error {
+			q := ctx.Query()
+			key, user := strings.TrimSpace(q.Get("agent_key")), strings.TrimSpace(q.Get("username"))
+			if key == "" || user == "" {
+				return kerrors.BadRequest("INVALID_ARGUMENT", "agent_key 与 username 必填")
+			}
+			p := principal.From(c)
+			for _, action := range []string{resource.ActionRead, resource.ActionExecute} {
+				if err := resUC.Revoke(c, p, agentResID(key), resource.PrincipalUser, user, action); err != nil {
+					return v2Error(err)
+				}
+			}
+			return ctx.JSON(http.StatusOK, map[string]any{"deleted": true})
+		})
+	})
+
+	// —— MCP 服务可使用人员（共享）——
+	// 资源 ID 约定 mcp:<服务名>，与工具继承的服务级授权一致。
+	// 共享 = read + execute；update/delete/share 仍归归属人。
+	mcpResID := func(name string) string { return "mcp:" + strings.TrimSpace(name) }
+
+	r.GET("/mcp/shares", func(ctx khttp.Context) error {
+		return withMiddleware(ctx, func(c context.Context) error {
+			name := strings.TrimSpace(ctx.Query().Get("server_name"))
+			if name == "" {
+				return kerrors.BadRequest("INVALID_ARGUMENT", "server_name 必填")
+			}
+			list, err := resUC.Grants(c, principal.From(c), mcpResID(name))
+			if err != nil {
+				return v2Error(err)
+			}
+			out := make([]map[string]any, 0, len(list))
+			for _, g := range list {
+				if g.PrincipalType == resource.PrincipalUser {
+					out = append(out, map[string]any{"username": g.PrincipalID, "action": g.Action, "effect": g.Effect})
+				}
+			}
+			return ctx.JSON(http.StatusOK, map[string]any{"shares": out, "total": len(out)})
+		})
+	})
+
+	r.POST("/mcp/shares", func(ctx khttp.Context) error {
+		return withMiddleware(ctx, func(c context.Context) error {
+			var in struct {
+				ServerName string `json:"server_name"`
+				Username   string `json:"username"`
+			}
+			if err := decodeJSON(ctx, &in); err != nil {
+				return err
+			}
+			in.ServerName, in.Username = strings.TrimSpace(in.ServerName), strings.TrimSpace(in.Username)
+			if in.ServerName == "" || in.Username == "" {
+				return kerrors.BadRequest("INVALID_ARGUMENT", "server_name 与 username 必填")
+			}
+			if err := resUC.Grant(c, principal.From(c), mcpResID(in.ServerName),
+				resource.PrincipalUser, in.Username,
+				[]string{resource.ActionRead, resource.ActionExecute}, resource.EffectAllow); err != nil {
+				return v2Error(err)
+			}
+			return ctx.JSON(http.StatusCreated, map[string]any{"ok": true})
+		})
+	})
+
+	r.DELETE("/mcp/shares", func(ctx khttp.Context) error {
+		return withMiddleware(ctx, func(c context.Context) error {
+			q := ctx.Query()
+			name, user := strings.TrimSpace(q.Get("server_name")), strings.TrimSpace(q.Get("username"))
+			if name == "" || user == "" {
+				return kerrors.BadRequest("INVALID_ARGUMENT", "server_name 与 username 必填")
+			}
+			p := principal.From(c)
+			for _, action := range []string{resource.ActionRead, resource.ActionExecute} {
+				if err := resUC.Revoke(c, p, mcpResID(name), resource.PrincipalUser, user, action); err != nil {
+					return v2Error(err)
+				}
+			}
+			return ctx.JSON(http.StatusOK, map[string]any{"deleted": true})
+		})
+	})
+
+	// —— 技能可使用人员（共享）——
+	// 资源 ID 约定 skill:<技能名>，与执行判权（UseSkill / 任务内 skillCapability）一致。
+	// 共享 = read + execute；uninstall/enable/share 仍归归属人。
+	skillResID := func(name string) string { return "skill:" + strings.TrimSpace(name) }
+
+	r.GET("/skills/shares", func(ctx khttp.Context) error {
+		return withMiddleware(ctx, func(c context.Context) error {
+			name := strings.TrimSpace(ctx.Query().Get("skill_name"))
+			if name == "" {
+				return kerrors.BadRequest("INVALID_ARGUMENT", "skill_name 必填")
+			}
+			list, err := resUC.Grants(c, principal.From(c), skillResID(name))
+			if err != nil {
+				return v2Error(err)
+			}
+			out := make([]map[string]any, 0, len(list))
+			for _, g := range list {
+				if g.PrincipalType == resource.PrincipalUser {
+					out = append(out, map[string]any{"username": g.PrincipalID, "action": g.Action, "effect": g.Effect})
+				}
+			}
+			return ctx.JSON(http.StatusOK, map[string]any{"shares": out, "total": len(out)})
+		})
+	})
+
+	r.POST("/skills/shares", func(ctx khttp.Context) error {
+		return withMiddleware(ctx, func(c context.Context) error {
+			var in struct {
+				SkillName string `json:"skill_name"`
+				Username  string `json:"username"`
+			}
+			if err := decodeJSON(ctx, &in); err != nil {
+				return err
+			}
+			in.SkillName, in.Username = strings.TrimSpace(in.SkillName), strings.TrimSpace(in.Username)
+			if in.SkillName == "" || in.Username == "" {
+				return kerrors.BadRequest("INVALID_ARGUMENT", "skill_name 与 username 必填")
+			}
+			if err := resUC.Grant(c, principal.From(c), skillResID(in.SkillName),
+				resource.PrincipalUser, in.Username,
+				[]string{resource.ActionRead, resource.ActionExecute}, resource.EffectAllow); err != nil {
+				return v2Error(err)
+			}
+			return ctx.JSON(http.StatusCreated, map[string]any{"ok": true})
+		})
+	})
+
+	r.DELETE("/skills/shares", func(ctx khttp.Context) error {
+		return withMiddleware(ctx, func(c context.Context) error {
+			q := ctx.Query()
+			name, user := strings.TrimSpace(q.Get("skill_name")), strings.TrimSpace(q.Get("username"))
+			if name == "" || user == "" {
+				return kerrors.BadRequest("INVALID_ARGUMENT", "skill_name 与 username 必填")
+			}
+			p := principal.From(c)
+			for _, action := range []string{resource.ActionRead, resource.ActionExecute} {
+				if err := resUC.Revoke(c, p, skillResID(name), resource.PrincipalUser, user, action); err != nil {
+					return v2Error(err)
+				}
+			}
+			return ctx.JSON(http.StatusOK, map[string]any{"deleted": true})
+		})
+	})
+
 	// —— 成本中心 ——
 	if usageUC != nil {
 		// POST /api/v2/usage/records：记录一次用量（worker / 网关 / 业务侧调用）

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"go_agent/internal/biz/llm"
+	"go_agent/internal/pkg/principal"
 )
 
 // factoryArgs create_agent 能力入参（LLM 生成）
@@ -202,6 +203,8 @@ func (f *AgentFactory) Create(ctx context.Context, source string, in AgentInput)
 		Source:               source,
 		Version:              1,
 		Enabled:              true,
+		OwnerID:              principal.From(ctx).SubjectID,
+		TenantID:             principal.From(ctx).TenantID,
 	}
 	if def.AutoRun {
 		def.NextRunAt = nextRunTime(def.CronExpr, time.Now())

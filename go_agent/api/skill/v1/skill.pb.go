@@ -250,7 +250,10 @@ type Skill struct {
 	InstalledAt string  `protobuf:"bytes,15,opt,name=installed_at,proto3" json:"installed_at,omitempty"`
 	UpdatedAt   string  `protobuf:"bytes,16,opt,name=updated_at,proto3" json:"updated_at,omitempty"`
 	// 执行配置（V2 运行时）
-	Execution     *SkillExecutionSpec `protobuf:"bytes,17,opt,name=execution,proto3" json:"execution,omitempty"`
+	Execution *SkillExecutionSpec `protobuf:"bytes,17,opt,name=execution,proto3" json:"execution,omitempty"`
+	// 归属（共享体系）：安装人默认可用，可共享给同租户用户
+	OwnerId       string `protobuf:"bytes,18,opt,name=owner_id,proto3" json:"owner_id,omitempty"`
+	TenantId      string `protobuf:"bytes,19,opt,name=tenant_id,proto3" json:"tenant_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -402,6 +405,20 @@ func (x *Skill) GetExecution() *SkillExecutionSpec {
 		return x.Execution
 	}
 	return nil
+}
+
+func (x *Skill) GetOwnerId() string {
+	if x != nil {
+		return x.OwnerId
+	}
+	return ""
+}
+
+func (x *Skill) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
 }
 
 // SkillInstance Skill Worker 实例。
@@ -3412,7 +3429,7 @@ const file_skill_v1_skill_proto_rawDesc = "" +
 	"idempotent\x12(\n" +
 	"\x0frequired_scopes\x18\n" +
 	" \x03(\tR\x0frequired_scopes\x12\x18\n" +
-	"\ahandler\x18\v \x01(\tR\ahandler\"\xff\x03\n" +
+	"\ahandler\x18\v \x01(\tR\ahandler\"\xb9\x04\n" +
 	"\x05Skill\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\tR\aversion\x12\x14\n" +
@@ -3437,7 +3454,9 @@ const file_skill_v1_skill_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x10 \x01(\tR\n" +
 	"updated_at\x12:\n" +
-	"\texecution\x18\x11 \x01(\v2\x1c.skill.v1.SkillExecutionSpecR\texecution\"\xbd\x03\n" +
+	"\texecution\x18\x11 \x01(\v2\x1c.skill.v1.SkillExecutionSpecR\texecution\x12\x1a\n" +
+	"\bowner_id\x18\x12 \x01(\tR\bowner_id\x12\x1c\n" +
+	"\ttenant_id\x18\x13 \x01(\tR\ttenant_id\"\xbd\x03\n" +
 	"\rSkillInstance\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1e\n" +
 	"\n" +

@@ -21,8 +21,12 @@ type SkillPO struct {
 	ExecutionSpec string    `gorm:"column:execution_spec;type:text"`
 	FileCount     int       `gorm:"column:file_count;not null;default:0"`
 	Size          int       `gorm:"column:size;not null;default:0"`
-	InstalledAt   time.Time `gorm:"column:installed_at;not null"`
-	UpdatedAt     time.Time `gorm:"column:updated_at;not null"`
+	// 归属（共享体系）：安装人默认可用，可共享给同租户用户。
+	// upsert 的 DoUpdates 不含这两列：重装升级不会改写已有归属。
+	OwnerID     string    `gorm:"column:owner_id;size:128;not null;default:'default';index:idx_skills_owner" json:"owner_id"`
+	TenantID    string    `gorm:"column:tenant_id;size:128;not null;default:'public';index:idx_skills_tenant" json:"tenant_id"`
+	InstalledAt time.Time `gorm:"column:installed_at;not null"`
+	UpdatedAt   time.Time `gorm:"column:updated_at;not null"`
 }
 
 // TableName 表名

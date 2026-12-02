@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { mcp } from '../api.js';
+import { admin, mcp, v2 } from '../api.js';
 import { Alert, Badge, EmptyState, FormDrawer, Pagination, Panel, Spinner, StatCard, usePagedList } from '../components/UI.jsx';
 import HistoryPanel from '../components/HistoryPanel.jsx';
-import { IconLink, IconRefresh, IconSearch, IconTrash } from '../components/Icons.jsx';
+import { IconLink, IconRefresh, IconSearch, IconTrash, IconUser } from '../components/Icons.jsx';
 
 // MCP 管理面：
 //   服务配置（MySQL）→ 连接（进程内实例，http.Client 运行时绑定）→ 工具同步
@@ -313,6 +313,13 @@ export default function Mcp() {
   const [recallNs, setRecallNs] = useState('');
   const [hits, setHits] = useState([]);
 
+  // 可使用人员（共享：默认当前用户，可加同租户用户）
+  const [shareTarget, setShareTarget] = useState(null);
+  const [shareUsers, setShareUsers] = useState([]);
+  const [shares, setShares] = useState([]);
+  const [sharePick, setSharePick] = useState('');
+  const [shareError, setShareError] = useState('');
+
   // 列表分页：服务 / 工具（筛选变化时回到第 1 页）
   const serverPg = usePagedList(servers, { size: 10, resetKey: '' });
   const toolPg = usePagedList(tools, { size: 10, resetKey: `${filter.mcp_server_id}|${filter.namespace}|${filter.vectorized}|${filter.q}` });
@@ -507,6 +514,48 @@ export default function Mcp() {
     // protojson 会省略 false 字段，所以按操作意图提示而不是读响应值
     setNotice(`${s.name} 已${!s.enabled ? '启用' : '停用'}`);
     await loadServers();
+  };
+
+  // —— 可使用人员（共享：默认当前用户，可加同租户用户） ——
+  const openShares = async (s) => {
+    setShareTarget(s); setSharePick(''); setShareError(''); setShares([]);
+    try {
+      const [us, ss] = await Promise.all([
+        admin.listUsers({ limit: 200 }).catch(() => ({ users: [] })),
+        v2.mcpShares(s.name),
+      ]);
+      setShareUsers(us.users || []);
+      setShares(ss.shares || []);
+    } catch (e) { setShareError(String(e?.message || e)); }
+  };
+
+  const reloadShares = async () => {
+    if (!shareTarget) return;
+    try {
+      const ss = await v2.mcpShares(shareTarget.name);
+      setShares(ss.shares || []);
+    } catch (e) { setShareError(String(e?.message || e)); }
+  };
+
+  const grantShare = async () => {
+    if (!shareTarget || !sharePick) return;
+    setShareError('');
+    try {
+      await v2.grantMCP({ server_name: shareTarget.name, username: sharePick });
+      setSharePick('');
+      await reloadShares();
+      setNotice(`已将「${shareTarget.name}」的工具共享给 ${sharePick}`);
+    } catch (e) { setShareError(String(e?.message || e)); }
+  };
+
+  const revokeShare = async (username) => {
+    if (!shareTarget || !window.confirm(`撤销 ${username} 对「${shareTarget.name}」工具的使用权限？`)) return;
+    setShareError('');
+    try {
+      await v2.revokeMCP(shareTarget.name, username);
+      await reloadShares();
+      setNotice(`已撤销 ${username} 的使用权限`);
+    } catch (e) { setShareError(String(e?.message || e)); }
   };
 
   const applyClient = async () => {
@@ -720,6 +769,11 @@ export default function Mcp() {
                             <button className="btn ghost sm" type="button" onClick={() => refreshDetail(s.id)}>
                               详情
                             </button>
+                            {!mcpIsInternal(s) && (
+                              <button className="btn ghost sm" type="button" onClick={() => openShares(s)} title="指定可使用人员（共享给同租户用户）">
+                                <IconUser size={14} /> 共享
+                              </button>
+                            )}
                             <button
                               className="btn ghost sm"
                               type="button"
@@ -1645,6 +1699,57 @@ export default function Mcp() {
             </div>
           )}
         </Panel>
+      )}
+
+      {/* 可使用人员：默认只有归属人可用，可共享给当前租户内其他用户 */}
+      {shareTarget && (
+        <FormDrawer
+          title={`可使用人员 · ${shareTarget.name}`}
+          desc="默认只有创建人可用；共享后同租户用户可在工具目录中看到并调用该服务的工具，但不能修改/删除/再共享"
+          onClose={() => setShareTarget(null)}
+          width="min(620px, 94vw)"
+        >
+          <div className="stack">
+            <div className="detail-meta">
+              <Badge tone="default">归属人</Badge>
+              <span className="mono">{shareTarget.owner_id || 'default'}</span>
+              <Badge tone="teal">租户</Badge>
+              <span className="mono">{shareTarget.tenant_id || 'public'}</span>
+            </div>
+            {shareError && <Alert tone="error">{shareError}</Alert>}
+            <div className="perm-sec-title">已共享用户</div>
+            {shares.length === 0 ? (
+              <p className="muted">尚未共享给其他人。</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {shares.map((s) => (
+                  <div key={s.username} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span className="mono" style={{ flex: 1 }}>{s.username}</span>
+                    <Badge tone="default">{s.action}</Badge>
+                    <button className="btn danger sm" type="button" onClick={() => revokeShare(s.username)}>撤销</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="perm-sec-title">添加用户</div>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <select className="input" style={{ flex: 1 }} value={sharePick} onChange={(e) => setSharePick(e.target.value)}>
+                <option value="">选择当前租户内用户…</option>
+                {shareUsers
+                  .filter((u) => u.username !== shareTarget.owner_id && !shares.some((s) => s.username === u.username))
+                  .map((u) => (
+                    <option key={u.username} value={u.username}>
+                      {u.display_name || u.username} ({u.username})
+                    </option>
+                  ))}
+              </select>
+              <button className="btn primary sm" type="button" disabled={!sharePick} onClick={grantShare}>共享</button>
+            </div>
+            <p className="muted" style={{ marginTop: -4 }}>
+              只能共享给当前租户成员名册中启用的用户；其他租户的用户无法被添加。
+            </p>
+          </div>
+        </FormDrawer>
       )}
     </div>
   );
