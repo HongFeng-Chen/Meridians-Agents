@@ -69,6 +69,9 @@ services:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
     command: minio server /minio_data --console-address ":9001"
+    # 管理界面（Console）永久暴露到宿主机 9001；S3 API 9000 仍只在内网开放
+    ports:
+      - "9001:9001"
     volumes:
       - minio_data:/minio_data
     networks:

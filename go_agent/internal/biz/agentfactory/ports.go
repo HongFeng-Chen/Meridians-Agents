@@ -16,23 +16,34 @@ import (
 type Repo interface {
 	// —— Agent 定义 ——
 	ListDefs(ctx context.Context, f DefFilter) ([]AgentDef, error)
+	// GetDef 获取 Agent 定义
 	GetDef(ctx context.Context, id uint64) (*AgentDef, error)
+	// GetDefByKey 按 key 获取 Agent 定义（key 唯一索引）
 	GetDefByKey(ctx context.Context, key string) (*AgentDef, error)
+	// CountDefs 统计 Agent 定义总数（不含分页）
 	CountDefs(ctx context.Context) (int64, error)
+	// 只读接口：获取定义的最新版本（按 id 倒序取一条）；没有返回 (nil, nil)
 	CreateDef(ctx context.Context, def *AgentDef) error
+	// 只更新定义内容（name / desc / config / schedule / enabled），不推进定义版本
 	UpdateDef(ctx context.Context, def *AgentDef) error
+	// 只更新定义的 enabled 字段（不推进定义版本）
 	DeleteDef(ctx context.Context, id uint64) error
+	// SetDefEnabled 设置定义的 enabled 状态
 	SetDefEnabled(ctx context.Context, id uint64, enabled bool) error
+	// 只更新定义的 vectorized 字段（不推进定义版本）
 	MarkDefsVectorized(ctx context.Context, ids []uint64, ok bool) error
 	// UpdateDefSchedule 只更新调度时间（下次/上次运行），不推进定义版本
 	UpdateDefSchedule(ctx context.Context, id uint64, next, last time.Time) error
 
 	// —— Agent 配置快照（不可变，只增不改） ——
-
+	// 只读接口：获取定义的最新版本（按 id 倒序取一条）；没有返回 (nil, nil)
 	CreateSnapshot(ctx context.Context, s *Snapshot) error
+	// 只读接口：获取某定义的指定版本快照；没有返回 (nil, nil)
 	GetSnapshot(ctx context.Context, id uint64) (*Snapshot, error)
+	// 只读接口：获取某定义的指定版本快照；没有返回 (nil, nil)
 	// LatestSnapshot 某定义的最新快照（按 id 倒序取一条）；没有返回 (nil, nil)
 	LatestSnapshot(ctx context.Context, agentDefID uint64) (*Snapshot, error)
+	// 只读接口：获取某定义的快照列表（按 id 倒序，limit 限制条数）
 	ListSnapshots(ctx context.Context, agentDefID uint64, limit int) ([]Snapshot, error)
 
 	// —— 任务 ——
