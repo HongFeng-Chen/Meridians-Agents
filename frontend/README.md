@@ -21,16 +21,16 @@
 | | 记忆系统 | 短期会话、长期记忆、向量 / 图谱召回、记忆问答 |
 | | 模型数据源 | 多数据源 CRUD、默认切换、连通性测试、调用历史 |
 | | 媒体生成 | 文生图 / 图生图 / 视频生成，模型来自数据源 image_models / video_models，厂商产物转存本地 |
-| | 技能管理 | 安装 / 启停 / 卸载、文件浏览、技能市场搜索下载、从 URL 安装技能包（zip / SKILL.md / JSON） |
-| | MCP 工具 | 服务配置、探活、工具同步、语义召回、工具调用；平台内置 `platform` 服务与 7 个只读工具在此可见 |
+| | 技能管理 | **四个页签**：已安装（含「远程 / 异步」统计卡）/ 执行记录（远程、异步技能的账本：状态筛选、执行 ID、落点 Worker、尝试次数、耗时，点行开单条执行详情抽屉，排队 / 执行中每 2s 自刷新；失败可带着原输入重跑）/ 技能市场 / 市场配置。安装 / 启停 / 卸载 / 升级、从 URL 安装技能包（zip / SKILL.md / JSON）、手动粘贴 SKILL.md；行操作含**试跑**（`SkillRunDrawer`，三种模式共用，展示输出与耗时 / 异步轮询）与**共享 / 可使用人员**抽屉（同租户用户可看到并使用，但不能启停 / 卸载 / 再共享）；点行开**技能详情抽屉**（`SkillDetailDrawer`）：运行配置（执行模式 local / remote / async、直连 endpoint 或集群自注册、Worker 实例表与手工登记 / 摘除、超时重试并发等）、文件浏览、该技能的执行记录 |
+| | MCP 工具 | 服务配置、探活、工具同步、语义召回、工具调用；平台内置 `platform` 服务（`mcpIsInternal` 判定，不参与共享）与 7 个只读工具在此可见；每个服务支持**共享 / 可使用人员**抽屉（同租户用户可使用，不可改 / 删 / 再共享） |
 | | AI 平台 | 千问 / 百炼 MCP 广场：平台 CRUD（千问预设填好官方路径模板）、连通性测试、目录搜索 → 一键接入成本地 MCP 服务、按 mcpCode 直接接入 |
 | | 评测中心 | 评测 Harness：用例集管理（含七类断言编辑）、启动 / 停止异步运行（进行中 3s 自动轮询）、报告抽屉（逐例得分 + 断言明细 + 原始输出 + **本次运行成本**，按 `ref_kind=harness_run` 归集） |
-| | Agent 工厂 | Agent 定义（能力白名单、执行图、DAG 编排）、LLM 造 Agent、能力目录 |
+| | Agent 工厂 | Agent 定义（能力白名单、执行图、DAG 编排）、LLM 造 Agent、能力目录；每个 Agent 有**共享 / 可使用人员**抽屉（默认仅创建人可用，共享后同租户用户可查看并运行，不能修改 / 删除 / 再共享） |
 | | 任务中心 | 任务列表 / 详情抽屉 / 事件链路 / 子任务树 / 取消重试 / 审批（批准、驳回）；详情里带 **Trace span 树**（task/llm/mcp/skill/rag/graphrag 分层与耗时）与单任务成本 |
+| | 成本看板 | 对接 `GET /api/v2/usage/summary`：总成本 / 总 Tokens / 调用次数 / 分组数四张统计卡；时间窗（今天 / 近 7 天 / 近 30 天 / 本月）、来源筛选（LLM / Embedding / Rerank / MCP / Skill / Worker）、分组维度（按天 / Agent / 模型 / 来源 / 任务 / 归属 `harness_run:<id>`）；成本分布表按分组降序列出调用数、Tokens、成本（微元换算，展示层保留 4 位小数）；页尾说明口径与已知边界（只统计已上报成本，LLM 自动记账，其余需手动上报，租户由服务端按身份隔离） |
 | 会话 | 会话 | 会话目录 + 多轮对话 + 消息链路弹层（召回明细、工具调用）+ 多角色辩论（暂停 / 恢复 / 叫停、增删角色） |
 | 系统管理 | 租户管理 | 多租户隔离域：新建 / 改名 / 启停 / 删除；列表带成员数、任务数与内置标记（`public` 不可删，租户键创建后不可改） |
 | | 用户管理 | 成员名册：按租户 / 角色 / 状态筛选，登记与编辑成员、改角色、停用、移除；名册只做管理，不参与登录认证 |
-| | 文档与系统 | 文档列表按「平台通用 / 租户共享 / 个人私有」筛选与展示归属，删除含图谱引用摘除；连接与模型信息、系统配置（日常文档管理请用「实时库 · 知识空间」） |
 
 ## 启动
 
@@ -73,12 +73,16 @@ src/
 ├── pages/            16 个页面（Dashboard / Knowledge（实时库） / MediaGen（媒体生成：
 │                     文生图 / 图生图 / 视频生成，模型来自数据源 image_models / video_models）/
 │                     Prompts / Memory / LLM / Skills / Mcp / AIPlatforms / Eval / Agents /
-│                     Tasks / Chats / Tenants / Users / Admin）+ Login 登录页
+│                     Tasks / Cost（成本看板）/ Chats（含辩论视图）/ Tenants / Users）+ Login 登录页
 ├── components/       Sidebar、UI、Markdown、MermaidBlock、Subgraph、AgentFlow、
 │                     knowledge/（Spaces 知识空间树 + 空间内文档 + 文档详情双 Tag、
 │                     RagAnswer / GraphAnswer 检索结果）、IngestForm（三模式入库）、
-│                     IngestSteps（入库步骤条）、
-│                     TaskDetailDrawer（含 Trace span 树与成本）、ConvTraceDrawer、HistoryPanel、LLMCalls、DebateSetup…
+│                     IngestSteps（入库步骤条）、Scope（知识作用域文案 / ScopeBadge 唯一来源）、
+│                     TaskDetailDrawer（含 Trace span 树与成本）、ConvTraceDrawer、HistoryPanel、LLMCalls、DebateSetup、
+│                     SkillDetailDrawer（技能详情：运行配置 / 文件 / 执行记录）、
+│                     SkillRunDrawer（手动试跑）、SkillExecutionDrawer（单条执行详情，2s 轮询）、
+│                     SkillExecutionForm（执行配置编辑）、SkillInstanceTable（Worker 实例表与手工登记）、
+│                     skillRuntime.js（技能运行时纯函数：模式 / 状态文案与色调、时间与耗时格式化、注册示例）
 ├── api/generated/    proto → SDK（不要手改）
 ├── api/http.js       统一 fetch、错误处理、OPERATIONS 清单
 ├── api.js            旧签名兼容层 + 手写 v2 客户端（taskDetail / traces / usageSummary / workers / leases / deadLetters）
@@ -88,7 +92,7 @@ src/
 ## 约定
 
 - **接口只走 SDK**：页面 import `{ rag, prompt, memory, llm, skill, mcp, agentfactory, conversation, history, aiplatform, harness, admin, auth }`
-  十三个命名空间；`/api/v2`（身份/空间/资源/成本/任务运维/链路）还没进 OpenAPI，统一走 `src/api.js` 里的 `v2` 命名空间，
+  十三个命名空间；`/api/v2`（身份 / 空间 / 资源级共享 / 成本 / 任务运维 / 链路）还没进 OpenAPI，统一走 `src/api.js` 里的 `v2` 命名空间（如 `agentShares / grantAgent / revokeAgent`、`mcpShares / grantMCP / revokeMCP`、`skillShares / grantSkill / revokeSkill`、`usageSummary`），
   不要在页面里拼 URL。
 - 改了 `api/*.proto` 后先 `make api && make sdk`，再改页面；不要在前端手写 URL（`/api/v2` 除外，见上一条）。
 - 后端错误已统一映射（`ApiError`），页面只处理提示文案，不做状态码分支。
