@@ -150,7 +150,7 @@ func TestCallToolIdemReplay(t *testing.T) {
 	e := proxyServerFor(t, srv.URL, "")
 	e.Enabled = true // proxyServerFor 不设 Enabled，CallTool 会拦停用的服务
 	op := ProxyOp{Name: "create_issue", Method: "POST", Path: "/issues"}
-	tool := Tool{ToolName: "create_issue", UniqueName: "default__create_issue", Enabled: true, Route: op.RouteJSON("json")}
+	tool := Tool{ToolName: "create_issue", UniqueName: "default__create_issue", Enabled: true, Idempotent: true, Route: op.RouteJSON("json")}
 	u := newIdemUseCase(t, e, tool)
 
 	key := TaskCallKey(42, 1, "default__create_issue", map[string]any{"title": "上线"})
@@ -210,7 +210,7 @@ func TestCallToolIdemFailureNotCached(t *testing.T) {
 	e := proxyServerFor(t, srv.URL, "")
 	e.Enabled = true
 	op := ProxyOp{Name: "create_issue", Method: "POST", Path: "/issues"}
-	tool := Tool{ToolName: "create_issue", UniqueName: "default__create_issue", Enabled: true, Route: op.RouteJSON("json")}
+	tool := Tool{ToolName: "create_issue", UniqueName: "default__create_issue", Enabled: true, Idempotent: true, Route: op.RouteJSON("json")}
 	u := newIdemUseCase(t, e, tool)
 
 	key := TaskCallKey(9, 0, "default__create_issue", map[string]any{"title": "x"})
@@ -237,6 +237,45 @@ func TestCallToolIdemFailureNotCached(t *testing.T) {
 	r3, err := u.CallTool(ctx, 0, "default__create_issue", map[string]any{"title": "x"})
 	require.NoError(t, err)
 	require.True(t, r3.Replayed)
+}
+
+
+// 工具未开启幂等设置时：即使带幂等键，每次调用也照常执行、不落记录。
+func TestCallToolIdemDisabledByToolPolicy(t *testing.T) {
+	var mu sync.Mutex
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits++
+		n := hits
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"exec":` + itoa(n) + `}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	e := proxyServerFor(t, srv.URL, "")
+	e.Enabled = true
+	op := ProxyOp{Name: "create_issue", Method: "POST", Path: "/issues"}
+	tool := Tool{ToolName: "create_issue", UniqueName: "default__create_issue", Enabled: true, Idempotent: false, Route: op.RouteJSON("json")}
+	repo := newFakeIdemRepo(e, tool)
+	u, err := New(repo, nilVec{}, &fakeStatusCache{}, noopDialer{}, nilClientProvider{}, nilEmb{}, nil)
+	require.NoError(t, err)
+
+	key := TaskCallKey(7, 1, "default__create_issue", map[string]any{"title": "x"})
+	ctx := WithIdemKey(context.Background(), key)
+	r1, err := u.CallTool(ctx, 0, "default__create_issue", map[string]any{"title": "x"})
+	require.NoError(t, err)
+	require.False(t, r1.Replayed)
+	r2, err := u.CallTool(ctx, 0, "default__create_issue", map[string]any{"title": "x"})
+	require.NoError(t, err)
+	require.False(t, r2.Replayed)
+	mu.Lock()
+	require.Equal(t, 2, hits)
+	mu.Unlock()
+	repo.mu.Lock()
+	require.Empty(t, repo.records)
+	repo.mu.Unlock()
 }
 
 func itoa(n int) string {

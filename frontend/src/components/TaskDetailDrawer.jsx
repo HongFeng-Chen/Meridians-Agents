@@ -384,9 +384,18 @@ export function TaskDetailDrawer({ detail, events, calls, histories = [], busy, 
               <div style={{ fontWeight: 600, marginBottom: 6 }}>⏸ 待人工审批</div>
               <div className="muted" style={{ marginBottom: 8, fontSize: 13 }}>
                 任务在执行 <span className="mono">{pausedInfo.name || pausedInfo.ability || '—'}</span> 时触发审批闸门
-                {pausedInfo.reason === 'risk_assess_high' ? '（风险评估为高危，转人工）' : '（该能力被 Agent 配置为需审批）'}
+                {pausedInfo.reason === 'risk_assess_high'
+                  ? '（风险评估为高危，转人工）'
+                  : pausedInfo.reason === 'tool_require_approval'
+                    ? '（该工具开启了人工审核）'
+                    : '（该能力被 Agent 配置为需审批）'}
                 ，批准后从 checkpoint 续跑，驳回则任务置为失败。
               </div>
+              {(pausedInfo.approvers || []).length > 0 && (
+                <div className="muted" style={{ fontSize: 13, marginBottom: 8 }}>
+                  审核人：<span className="mono">{pausedInfo.approvers.join('、')}</span>
+                </div>
+              )}
               {(pausedInfo.args !== undefined) && (
                 <pre className="mono" style={{ fontSize: 12, background: 'rgba(0,0,0,0.04)', padding: 8, borderRadius: 6, overflow: 'auto', maxHeight: 160, margin: '0 0 10px' }}>
                   {JSON.stringify(pausedInfo.args, null, 2)}

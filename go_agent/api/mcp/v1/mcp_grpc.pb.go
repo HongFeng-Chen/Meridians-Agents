@@ -47,6 +47,7 @@ const (
 	MCPService_CallMCPToolByName_FullMethodName   = "/mcp.v1.MCPService/CallMCPToolByName"
 	MCPService_GetMCPTool_FullMethodName          = "/mcp.v1.MCPService/GetMCPTool"
 	MCPService_ToggleMCPTool_FullMethodName       = "/mcp.v1.MCPService/ToggleMCPTool"
+	MCPService_UpdateMCPTool_FullMethodName       = "/mcp.v1.MCPService/UpdateMCPTool"
 	MCPService_DeleteMCPTool_FullMethodName       = "/mcp.v1.MCPService/DeleteMCPTool"
 	MCPService_CallMCPTool_FullMethodName         = "/mcp.v1.MCPService/CallMCPTool"
 	MCPService_PreviewMCPProxySpec_FullMethodName = "/mcp.v1.MCPService/PreviewMCPProxySpec"
@@ -96,6 +97,8 @@ type MCPServiceClient interface {
 	GetMCPTool(ctx context.Context, in *GetMCPToolRequest, opts ...grpc.CallOption) (*MCPTool, error)
 	// ToggleMCPTool 启停工具。
 	ToggleMCPTool(ctx context.Context, in *ToggleMCPToolRequest, opts ...grpc.CallOption) (*MCPTool, error)
+	// UpdateMCPTool 更新工具策略（幂等设置 / 审核设置）。
+	UpdateMCPTool(ctx context.Context, in *UpdateMCPToolRequest, opts ...grpc.CallOption) (*MCPTool, error)
 	// DeleteMCPTool 删除工具。
 	DeleteMCPTool(ctx context.Context, in *DeleteMCPToolRequest, opts ...grpc.CallOption) (*DeleteMCPToolReply, error)
 	// CallMCPTool 调用工具。
@@ -302,6 +305,16 @@ func (c *mCPServiceClient) ToggleMCPTool(ctx context.Context, in *ToggleMCPToolR
 	return out, nil
 }
 
+func (c *mCPServiceClient) UpdateMCPTool(ctx context.Context, in *UpdateMCPToolRequest, opts ...grpc.CallOption) (*MCPTool, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(MCPTool)
+	err := c.cc.Invoke(ctx, MCPService_UpdateMCPTool_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *mCPServiceClient) DeleteMCPTool(ctx context.Context, in *DeleteMCPToolRequest, opts ...grpc.CallOption) (*DeleteMCPToolReply, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(DeleteMCPToolReply)
@@ -376,6 +389,8 @@ type MCPServiceServer interface {
 	GetMCPTool(context.Context, *GetMCPToolRequest) (*MCPTool, error)
 	// ToggleMCPTool 启停工具。
 	ToggleMCPTool(context.Context, *ToggleMCPToolRequest) (*MCPTool, error)
+	// UpdateMCPTool 更新工具策略（幂等设置 / 审核设置）。
+	UpdateMCPTool(context.Context, *UpdateMCPToolRequest) (*MCPTool, error)
 	// DeleteMCPTool 删除工具。
 	DeleteMCPTool(context.Context, *DeleteMCPToolRequest) (*DeleteMCPToolReply, error)
 	// CallMCPTool 调用工具。
@@ -448,6 +463,9 @@ func (UnimplementedMCPServiceServer) GetMCPTool(context.Context, *GetMCPToolRequ
 }
 func (UnimplementedMCPServiceServer) ToggleMCPTool(context.Context, *ToggleMCPToolRequest) (*MCPTool, error) {
 	return nil, status.Error(codes.Unimplemented, "method ToggleMCPTool not implemented")
+}
+func (UnimplementedMCPServiceServer) UpdateMCPTool(context.Context, *UpdateMCPToolRequest) (*MCPTool, error) {
+	return nil, status.Error(codes.Unimplemented, "method UpdateMCPTool not implemented")
 }
 func (UnimplementedMCPServiceServer) DeleteMCPTool(context.Context, *DeleteMCPToolRequest) (*DeleteMCPToolReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteMCPTool not implemented")
@@ -821,6 +839,24 @@ func _MCPService_ToggleMCPTool_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MCPService_UpdateMCPTool_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(UpdateMCPToolRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MCPServiceServer).UpdateMCPTool(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MCPService_UpdateMCPTool_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MCPServiceServer).UpdateMCPTool(ctx, req.(*UpdateMCPToolRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _MCPService_DeleteMCPTool_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeleteMCPToolRequest)
 	if err := dec(in); err != nil {
@@ -957,6 +993,10 @@ var MCPService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ToggleMCPTool",
 			Handler:    _MCPService_ToggleMCPTool_Handler,
+		},
+		{
+			MethodName: "UpdateMCPTool",
+			Handler:    _MCPService_UpdateMCPTool_Handler,
 		},
 		{
 			MethodName: "DeleteMCPTool",

@@ -2585,6 +2585,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/mcp.v1.MCPTool'
+        put:
+            tags:
+                - MCPService
+            description: UpdateMCPTool 更新工具策略（幂等设置 / 审核设置）。
+            operationId: MCPService_UpdateMCPTool
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/mcp.v1.UpdateMCPToolRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/mcp.v1.MCPTool'
         delete:
             tags:
                 - MCPService
@@ -6826,6 +6850,17 @@ components:
                 route:
                     type: string
                     description: proxy 工具到 HTTP 请求的映射（JSON：method/path/params/body_type）
+                idempotent:
+                    type: boolean
+                    description: 幂等设置：任务重试时是否需要保证幂等（true：任务+工具已成功则回放结果，不重复执行）
+                require_approval:
+                    type: boolean
+                    description: 审核设置：Agent 自动调用时是否需要人工审核
+                approvers:
+                    type: array
+                    items:
+                        type: string
+                    description: 审核人用户名列表（为空时按默认规则：请求人 / 管理员）
             description: MCPTool 工具
         mcp.v1.MCPToolHit:
             type: object
@@ -6976,6 +7011,25 @@ components:
                 proxy_config:
                     type: string
                     description: proxy 模式配置（JSON 原文）
+        mcp.v1.UpdateMCPToolRequest:
+            required:
+                - id
+            type: object
+            properties:
+                id:
+                    type: string
+                idempotent:
+                    type: boolean
+                    description: 任务重试时是否需要保证幂等
+                require_approval:
+                    type: boolean
+                    description: Agent 自动调用时是否需要人工审核
+                approvers:
+                    type: array
+                    items:
+                        type: string
+                    description: 审核人用户名列表（require_approval=true 时生效；为空走默认规则）
+            description: UpdateMCPToolRequest 更新工具的幂等 / 审核设置。
         memory.v1.AnswerRequest:
             required:
                 - question

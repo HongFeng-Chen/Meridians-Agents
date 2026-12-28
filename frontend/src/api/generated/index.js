@@ -1241,6 +1241,17 @@ export const getMCPTool = (input = {}, options) =>
   call('MCPService_GetMCPTool', input, options);
 
 /**
+ * UpdateMCPTool 更新工具策略（幂等设置 / 审核设置）。
+ *
+ * PUT /api/mcp/tools/{id}
+ * @param {UpdateMCPToolRequest} input 路径参数：id
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<MCPTool>}
+ */
+export const updateMCPTool = (input = {}, options) =>
+  call('MCPService_UpdateMCPTool', input, options);
+
+/**
  * DeleteMCPTool 删除工具。
  *
  * DELETE /api/mcp/tools/{id}
@@ -2094,6 +2105,7 @@ export const mcp = {
   callMCPToolByName,
   searchMCPTools,
   getMCPTool,
+  updateMCPTool,
   deleteMCPTool,
   callMCPTool,
   toggleMCPTool,

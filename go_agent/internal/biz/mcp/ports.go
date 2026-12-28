@@ -25,6 +25,8 @@ type Repo interface {
 	GetTools(ctx context.Context, ids []uint64) ([]Tool, error)
 	GetToolByUniqueName(ctx context.Context, uniqueName string) (*Tool, error)
 	SetToolEnabled(ctx context.Context, id uint64, enabled bool) error
+	// UpdateToolPolicy 更新幂等 / 审核设置（本地策略，远端同步不覆盖）
+	UpdateToolPolicy(ctx context.Context, id uint64, idempotent, requireApproval bool, approvers []string) error
 	DeleteTool(ctx context.Context, id uint64) error
 	// MarkVectorized 标记向量是否已入库（embedding 失败时置 false）
 	MarkVectorized(ctx context.Context, ids []uint64, vectorized bool) error

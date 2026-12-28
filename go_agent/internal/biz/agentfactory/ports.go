@@ -186,6 +186,13 @@ type ToolPort interface {
 	CallTool(ctx context.Context, toolID uint64, uniqueName string, args map[string]any) (*mcp.CallResult, error)
 }
 
+// ToolPolicyPort 工具策略读取（可选接口，*mcp.UseCase 实现）。
+// 审批闸门用它判断「这个工具是否要求 Agent 自动调用前人工审核」以及审核人名单；
+// 未实现该接口的测试替身退化为只看静态风险与 Agent 配置。
+type ToolPolicyPort interface {
+	ResolveTool(ctx context.Context, toolID uint64, uniqueName string) (*mcp.Tool, error)
+}
+
 // MediaPort 媒体生成供给（绑定 llm.MediaManager）：
 // llm:image / llm:video / llm:video_status 三个能力的实现后端。
 // 为 nil 时（最小部署未装配媒体生成）目录仍列出能力，调用时给出明确报错。

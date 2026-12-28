@@ -406,6 +406,71 @@ try {
     }
   }
 
+  // —— 评测中心：运行记录 / 用例断言抽屉 / 运行报告抽屉 ——
+  if (want('console-eval-runs')) {
+    const page = await open('eval', 1440, 900);
+    await clickTab(page, '运行记录');
+    await sleep(1200);
+    const file = path.join(OUT, 'console-eval-runs.png');
+    await page.screenshot({ path: file });
+    report.push(['console-eval-runs', '评测中心 · 运行记录', fs.statSync(file).size]);
+    console.log('shot console-eval-runs');
+    await page.close();
+  }
+
+  if (want('console-eval-cases')) {
+    const page = await open('eval', 1440, 950);
+    const opened = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('tbody tr')];
+      const row = rows.find((r) => r.innerText.includes('智能客服')) || rows[0];
+      const btn = row && [...row.querySelectorAll('button')].find((b) => b.innerText.trim() === '用例');
+      if (!btn) return false;
+      btn.click();
+      return true;
+    });
+    if (!opened) throw new Error('评测中心用例集列表里没有「用例」按钮');
+    await sleep(1600);
+    // 点第一条用例的「编辑」，展开断言规则表单（七类断言 · 权重）
+    await page.evaluate(() => {
+      const row = document.querySelector('.modal tbody tr');
+      const btn = row && [...row.querySelectorAll('button')].find((b) => b.innerText.trim() === '编辑');
+      if (btn) btn.click();
+    });
+    await sleep(1300);
+    const file = path.join(OUT, 'console-eval-cases.png');
+    await page.screenshot({ path: file });
+    report.push(['console-eval-cases', '评测中心 · 用例与断言规则', fs.statSync(file).size]);
+    console.log('shot console-eval-cases');
+    await page.close();
+  }
+
+  if (want('console-eval-report')) {
+    const page = await open('eval', 1440, 950);
+    await clickTab(page, '运行记录');
+    await sleep(1200);
+    const opened = await page.evaluate(() => {
+      const row = document.querySelector('tbody tr');
+      const btn = row && [...row.querySelectorAll('button')].find((b) => b.innerText.trim() === '报告');
+      if (!btn) return false;
+      btn.click();
+      return true;
+    });
+    if (!opened) throw new Error('评测运行列表里没有「报告」按钮');
+    await sleep(2200);
+    // 展开一条未通过用例（没有则取第二条），看逐条断言与评语
+    await page.evaluate(() => {
+      const rows = [...document.querySelectorAll('.modal tbody tr')];
+      const row = rows.find((r) => r.innerText.includes('退货时限与运费')) || rows[1] || rows[0];
+      if (row) row.click();
+    });
+    await sleep(1200);
+    const file = path.join(OUT, 'console-eval-report.png');
+    await page.screenshot({ path: file });
+    report.push(['console-eval-report', '评测中心 · 运行报告与逐条断言', fs.statSync(file).size]);
+    console.log('shot console-eval-report');
+    await page.close();
+  }
+
   // 任务链路抽屉：优先取 LLM 任务（span 说明），不在列表里就取第一行带链路的任务
   if (want('console-task-trace') || want('console-task-trace-events')) {
     const page = await open('tasks', 1440, 1000);

@@ -423,8 +423,8 @@ export default function Eval() {
                           {r.status === 'running' ? '运行中' : r.status === 'pending' ? '等待中' : r.status === 'succeeded' ? '已完成' : r.status === 'failed' ? '失败' : r.status === 'canceled' ? '已取消' : r.status}
                         </Badge>
                       </td>
-                      <td className="num">{r.done}/{r.total}</td>
-                      <td className="num">{r.passed} / {r.failed} / {r.errored}</td>
+                      <td className="num">{r.done || 0}/{r.total || 0}</td>
+                      <td className="num">{r.passed || 0} / {r.failed || 0} / {r.errored || 0}</td>
                       <td className="num"><strong>{fmtScore(r.score)}</strong></td>
                       <td className="num">{r.cost_ms ? `${(r.cost_ms / 1000).toFixed(1)}s` : '—'}</td>
                       <td className="num">
@@ -687,8 +687,8 @@ export default function Eval() {
         <FormDrawer title={`评测报告 · 运行 #${report.run.id}`} desc={`${report.run.set_name} → ${report.run.target}`} onClose={() => setReport(null)} width={920}>
           <div className="form">
             <div className="stat-grid">
-              <StatCard label="状态" value={report.run.status} hint={report.run.error || `共 ${report.run.total} 例`} tone={RUN_STATUS_TONES[report.run.status] || 'default'} />
-              <StatCard label="通过" value={report.run.passed} hint={`失败 ${report.run.failed} · 异常 ${report.run.errored}`} tone="ok" />
+              <StatCard label="状态" value={report.run.status} hint={report.run.error || `共 ${report.run.total || 0} 例`} tone={RUN_STATUS_TONES[report.run.status] || 'default'} />
+              <StatCard label="通过" value={report.run.passed || 0} hint={`失败 ${report.run.failed || 0} · 异常 ${report.run.errored || 0}`} tone="ok" />
               <StatCard label="得分" value={fmtScore(report.run.score)} hint="加权平均 0-100" tone="indigo" />
               <StatCard label="耗时" value={`${(report.run.cost_ms / 1000).toFixed(1)}s`} hint={fmtTime(report.run.finished_at)} />
               <StatCard

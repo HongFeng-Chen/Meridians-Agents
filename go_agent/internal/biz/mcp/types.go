@@ -113,6 +113,13 @@ type Tool struct {
 	Route     string    `json:"route,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+
+	// Idempotent 幂等设置：任务重试时是否需要保证幂等。
+	Idempotent bool `json:"idempotent"`
+	// RequireApproval 审核设置：Agent 自动调用时是否需要人工审核。
+	RequireApproval bool `json:"require_approval"`
+	// Approvers 审核人用户名列表（为空时按默认规则：请求人 / 管理员）。
+	Approvers []string `json:"approvers,omitempty"`
 }
 
 // EmbeddingText 参与向量化的文本：唯一名 + 描述 + 标签 + 示例。

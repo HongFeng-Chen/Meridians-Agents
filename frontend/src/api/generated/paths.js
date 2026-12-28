@@ -1418,6 +1418,18 @@ export const OPERATIONS = {
     multipart: false,
     bodyProps: [],
   },
+  MCPService_UpdateMCPTool: {
+    service: 'MCPService',
+    group: 'mcp',
+    method: 'PUT',
+    path: '/api/mcp/tools/{id}',
+    summary: "UpdateMCPTool 更新工具策略（幂等设置 / 审核设置）。",
+    pathParams: ["id"],
+    queryParams: [],
+    hasBody: true,
+    multipart: false,
+    bodyProps: ["idempotent","require_approval","approvers"],
+  },
   MCPService_DeleteMCPTool: {
     service: 'MCPService',
     group: 'mcp',
@@ -2272,4 +2284,4 @@ export const OPERATIONS = {
   },
 };
 
-export const OPERATION_COUNT = 189;
+export const OPERATION_COUNT = 190;

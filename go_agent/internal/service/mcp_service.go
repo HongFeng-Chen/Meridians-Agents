@@ -306,6 +306,24 @@ func (s *MCPService) ToggleMCPTool(ctx context.Context, req *v1.ToggleMCPToolReq
 	return toMCPTool(t), nil
 }
 
+// UpdateMCPTool 更新工具策略（幂等设置 / 审核设置）。
+func (s *MCPService) UpdateMCPTool(ctx context.Context, req *v1.UpdateMCPToolRequest) (*v1.MCPTool, error) {
+	if err := requireAdmin(ctx, "mcp.tool.update"); err != nil {
+		return nil, err
+	}
+	t, err := s.uc.UpdateToolPolicy(ctx, req.GetId(), req.GetIdempotent(), req.GetRequireApproval(), req.GetApprovers())
+	if err != nil {
+		return nil, mapMCPErr(err)
+	}
+	auditEvent(ctx, "mcp.tool", "mcp.tool.update", map[string]any{
+		"tool":             t.UniqueName,
+		"idempotent":       t.Idempotent,
+		"require_approval": t.RequireApproval,
+		"approvers":        t.Approvers,
+	})
+	return toMCPTool(t), nil
+}
+
 // DeleteMCPTool 删除工具。
 func (s *MCPService) DeleteMCPTool(ctx context.Context, req *v1.DeleteMCPToolRequest) (*v1.DeleteMCPToolReply, error) {
 	if err := requireAdmin(ctx, "mcp.tool.delete"); err != nil {
@@ -480,10 +498,13 @@ func toMCPTool(t *mcp.Tool) *v1.MCPTool {
 		Tags:          t.Tags,
 		Enabled:       t.Enabled,
 		Vectorized:    t.Vectorized,
-		Version:       t.Version,
-		Route:         t.Route,
-		CreatedAt:     formatTS(t.CreatedAt),
-		UpdatedAt:     formatTS(t.UpdatedAt),
+		Version:         t.Version,
+		Route:           t.Route,
+		Idempotent:      t.Idempotent,
+		RequireApproval: t.RequireApproval,
+		Approvers:       t.Approvers,
+		CreatedAt:       formatTS(t.CreatedAt),
+		UpdatedAt:       formatTS(t.UpdatedAt),
 	}
 }
 

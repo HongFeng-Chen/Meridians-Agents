@@ -176,7 +176,13 @@ type MCPTool struct {
 	CreatedAt  string `protobuf:"bytes,16,opt,name=created_at,proto3" json:"created_at,omitempty"`
 	UpdatedAt  string `protobuf:"bytes,17,opt,name=updated_at,proto3" json:"updated_at,omitempty"`
 	// proxy 工具到 HTTP 请求的映射（JSON：method/path/params/body_type）
-	Route         string `protobuf:"bytes,18,opt,name=route,proto3" json:"route,omitempty"`
+	Route string `protobuf:"bytes,18,opt,name=route,proto3" json:"route,omitempty"`
+	// 幂等设置：任务重试时是否需要保证幂等（true：任务+工具已成功则回放结果，不重复执行）
+	Idempotent bool `protobuf:"varint,19,opt,name=idempotent,proto3" json:"idempotent,omitempty"`
+	// 审核设置：Agent 自动调用时是否需要人工审核
+	RequireApproval bool `protobuf:"varint,20,opt,name=require_approval,proto3" json:"require_approval,omitempty"`
+	// 审核人用户名列表（为空时按默认规则：请求人 / 管理员）
+	Approvers     []string `protobuf:"bytes,21,rep,name=approvers,proto3" json:"approvers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -335,6 +341,27 @@ func (x *MCPTool) GetRoute() string {
 		return x.Route
 	}
 	return ""
+}
+
+func (x *MCPTool) GetIdempotent() bool {
+	if x != nil {
+		return x.Idempotent
+	}
+	return false
+}
+
+func (x *MCPTool) GetRequireApproval() bool {
+	if x != nil {
+		return x.RequireApproval
+	}
+	return false
+}
+
+func (x *MCPTool) GetApprovers() []string {
+	if x != nil {
+		return x.Approvers
+	}
+	return nil
 }
 
 // MCPServer MCP 服务
@@ -2457,6 +2484,78 @@ func (x *ToggleMCPToolRequest) GetEnabled() bool {
 	return false
 }
 
+// UpdateMCPToolRequest 更新工具的幂等 / 审核设置。
+type UpdateMCPToolRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
+	// 任务重试时是否需要保证幂等
+	Idempotent bool `protobuf:"varint,2,opt,name=idempotent,proto3" json:"idempotent,omitempty"`
+	// Agent 自动调用时是否需要人工审核
+	RequireApproval bool `protobuf:"varint,3,opt,name=require_approval,proto3" json:"require_approval,omitempty"`
+	// 审核人用户名列表（require_approval=true 时生效；为空走默认规则）
+	Approvers     []string `protobuf:"bytes,4,rep,name=approvers,proto3" json:"approvers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateMCPToolRequest) Reset() {
+	*x = UpdateMCPToolRequest{}
+	mi := &file_mcp_v1_mcp_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateMCPToolRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateMCPToolRequest) ProtoMessage() {}
+
+func (x *UpdateMCPToolRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_mcp_v1_mcp_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateMCPToolRequest.ProtoReflect.Descriptor instead.
+func (*UpdateMCPToolRequest) Descriptor() ([]byte, []int) {
+	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *UpdateMCPToolRequest) GetId() uint64 {
+	if x != nil {
+		return x.Id
+	}
+	return 0
+}
+
+func (x *UpdateMCPToolRequest) GetIdempotent() bool {
+	if x != nil {
+		return x.Idempotent
+	}
+	return false
+}
+
+func (x *UpdateMCPToolRequest) GetRequireApproval() bool {
+	if x != nil {
+		return x.RequireApproval
+	}
+	return false
+}
+
+func (x *UpdateMCPToolRequest) GetApprovers() []string {
+	if x != nil {
+		return x.Approvers
+	}
+	return nil
+}
+
 type DeleteMCPToolRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            uint64                 `protobuf:"varint,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -2466,7 +2565,7 @@ type DeleteMCPToolRequest struct {
 
 func (x *DeleteMCPToolRequest) Reset() {
 	*x = DeleteMCPToolRequest{}
-	mi := &file_mcp_v1_mcp_proto_msgTypes[34]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2478,7 +2577,7 @@ func (x *DeleteMCPToolRequest) String() string {
 func (*DeleteMCPToolRequest) ProtoMessage() {}
 
 func (x *DeleteMCPToolRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mcp_v1_mcp_proto_msgTypes[34]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2491,7 +2590,7 @@ func (x *DeleteMCPToolRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteMCPToolRequest.ProtoReflect.Descriptor instead.
 func (*DeleteMCPToolRequest) Descriptor() ([]byte, []int) {
-	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{34}
+	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *DeleteMCPToolRequest) GetId() uint64 {
@@ -2511,7 +2610,7 @@ type DeleteMCPToolReply struct {
 
 func (x *DeleteMCPToolReply) Reset() {
 	*x = DeleteMCPToolReply{}
-	mi := &file_mcp_v1_mcp_proto_msgTypes[35]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2523,7 +2622,7 @@ func (x *DeleteMCPToolReply) String() string {
 func (*DeleteMCPToolReply) ProtoMessage() {}
 
 func (x *DeleteMCPToolReply) ProtoReflect() protoreflect.Message {
-	mi := &file_mcp_v1_mcp_proto_msgTypes[35]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2536,7 +2635,7 @@ func (x *DeleteMCPToolReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteMCPToolReply.ProtoReflect.Descriptor instead.
 func (*DeleteMCPToolReply) Descriptor() ([]byte, []int) {
-	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{35}
+	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *DeleteMCPToolReply) GetId() uint64 {
@@ -2566,7 +2665,7 @@ type SearchMCPToolsRequest struct {
 
 func (x *SearchMCPToolsRequest) Reset() {
 	*x = SearchMCPToolsRequest{}
-	mi := &file_mcp_v1_mcp_proto_msgTypes[36]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2578,7 +2677,7 @@ func (x *SearchMCPToolsRequest) String() string {
 func (*SearchMCPToolsRequest) ProtoMessage() {}
 
 func (x *SearchMCPToolsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mcp_v1_mcp_proto_msgTypes[36]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2591,7 +2690,7 @@ func (x *SearchMCPToolsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchMCPToolsRequest.ProtoReflect.Descriptor instead.
 func (*SearchMCPToolsRequest) Descriptor() ([]byte, []int) {
-	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{36}
+	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *SearchMCPToolsRequest) GetQ() string {
@@ -2631,7 +2730,7 @@ type SearchMCPToolsReply struct {
 
 func (x *SearchMCPToolsReply) Reset() {
 	*x = SearchMCPToolsReply{}
-	mi := &file_mcp_v1_mcp_proto_msgTypes[37]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2643,7 +2742,7 @@ func (x *SearchMCPToolsReply) String() string {
 func (*SearchMCPToolsReply) ProtoMessage() {}
 
 func (x *SearchMCPToolsReply) ProtoReflect() protoreflect.Message {
-	mi := &file_mcp_v1_mcp_proto_msgTypes[37]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2656,7 +2755,7 @@ func (x *SearchMCPToolsReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SearchMCPToolsReply.ProtoReflect.Descriptor instead.
 func (*SearchMCPToolsReply) Descriptor() ([]byte, []int) {
-	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{37}
+	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *SearchMCPToolsReply) GetHits() []*MCPToolHit {
@@ -2679,7 +2778,7 @@ type CallMCPToolRequest struct {
 
 func (x *CallMCPToolRequest) Reset() {
 	*x = CallMCPToolRequest{}
-	mi := &file_mcp_v1_mcp_proto_msgTypes[38]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2691,7 +2790,7 @@ func (x *CallMCPToolRequest) String() string {
 func (*CallMCPToolRequest) ProtoMessage() {}
 
 func (x *CallMCPToolRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_mcp_v1_mcp_proto_msgTypes[38]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2704,7 +2803,7 @@ func (x *CallMCPToolRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallMCPToolRequest.ProtoReflect.Descriptor instead.
 func (*CallMCPToolRequest) Descriptor() ([]byte, []int) {
-	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{38}
+	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *CallMCPToolRequest) GetId() uint64 {
@@ -2741,7 +2840,7 @@ type CallMCPToolReply struct {
 
 func (x *CallMCPToolReply) Reset() {
 	*x = CallMCPToolReply{}
-	mi := &file_mcp_v1_mcp_proto_msgTypes[39]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2753,7 +2852,7 @@ func (x *CallMCPToolReply) String() string {
 func (*CallMCPToolReply) ProtoMessage() {}
 
 func (x *CallMCPToolReply) ProtoReflect() protoreflect.Message {
-	mi := &file_mcp_v1_mcp_proto_msgTypes[39]
+	mi := &file_mcp_v1_mcp_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2766,7 +2865,7 @@ func (x *CallMCPToolReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CallMCPToolReply.ProtoReflect.Descriptor instead.
 func (*CallMCPToolReply) Descriptor() ([]byte, []int) {
-	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{39}
+	return file_mcp_v1_mcp_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *CallMCPToolReply) GetIsError() bool {
@@ -2815,7 +2914,7 @@ const file_mcp_v1_mcp_proto_rawDesc = "" +
 	"\vhttp_client\x18\b \x01(\tR\vhttp_client\x12*\n" +
 	"\x10protocol_version\x18\t \x01(\tR\x10protocol_version\x12&\n" +
 	"\x0eserver_version\x18\n" +
-	" \x01(\tR\x0eserver_version\"\xb1\x04\n" +
+	" \x01(\tR\x0eserver_version\"\x9b\x05\n" +
 	"\aMCPTool\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12$\n" +
 	"\rmcp_server_id\x18\x02 \x01(\x04R\rmcp_server_id\x12(\n" +
@@ -2841,7 +2940,12 @@ const file_mcp_v1_mcp_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\x11 \x01(\tR\n" +
 	"updated_at\x12\x14\n" +
-	"\x05route\x18\x12 \x01(\tR\x05route\"\xbd\x06\n" +
+	"\x05route\x18\x12 \x01(\tR\x05route\x12\x1e\n" +
+	"\n" +
+	"idempotent\x18\x13 \x01(\bR\n" +
+	"idempotent\x12*\n" +
+	"\x10require_approval\x18\x14 \x01(\bR\x10require_approval\x12\x1c\n" +
+	"\tapprovers\x18\x15 \x03(\tR\tapprovers\"\xbd\x06\n" +
 	"\tMCPServer\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\x04R\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1c\n" +
@@ -3034,7 +3138,14 @@ const file_mcp_v1_mcp_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\x04B\x03\xe0A\x02R\x02id\"E\n" +
 	"\x14ToggleMCPToolRequest\x12\x13\n" +
 	"\x02id\x18\x01 \x01(\x04B\x03\xe0A\x02R\x02id\x12\x18\n" +
-	"\aenabled\x18\x02 \x01(\bR\aenabled\"+\n" +
+	"\aenabled\x18\x02 \x01(\bR\aenabled\"\x95\x01\n" +
+	"\x14UpdateMCPToolRequest\x12\x13\n" +
+	"\x02id\x18\x01 \x01(\x04B\x03\xe0A\x02R\x02id\x12\x1e\n" +
+	"\n" +
+	"idempotent\x18\x02 \x01(\bR\n" +
+	"idempotent\x12*\n" +
+	"\x10require_approval\x18\x03 \x01(\bR\x10require_approval\x12\x1c\n" +
+	"\tapprovers\x18\x04 \x03(\tR\tapprovers\"+\n" +
 	"\x14DeleteMCPToolRequest\x12\x13\n" +
 	"\x02id\x18\x01 \x01(\x04B\x03\xe0A\x02R\x02id\">\n" +
 	"\x12DeleteMCPToolReply\x12\x0e\n" +
@@ -3059,7 +3170,7 @@ const file_mcp_v1_mcp_proto_rawDesc = "" +
 	"structured\x12\x1e\n" +
 	"\n" +
 	"elapsed_ms\x18\x04 \x01(\x03R\n" +
-	"elapsed_ms2\xac\x12\n" +
+	"elapsed_ms2\x8c\x13\n" +
 	"\n" +
 	"MCPService\x12S\n" +
 	"\vGetMCPStats\x12\x1a.mcp.v1.GetMCPStatsRequest\x1a\x10.mcp.v1.MCPStats\"\x16\x82\xd3\xe4\x93\x02\x10\x12\x0e/api/mcp/stats\x12r\n" +
@@ -3081,7 +3192,8 @@ const file_mcp_v1_mcp_proto_rawDesc = "" +
 	"\x11CallMCPToolByName\x12\x1a.mcp.v1.CallMCPToolRequest\x1a\x18.mcp.v1.CallMCPToolReply\"\x1e\x82\xd3\xe4\x93\x02\x18:\x01*\"\x13/api/mcp/tools/call\x12U\n" +
 	"\n" +
 	"GetMCPTool\x12\x19.mcp.v1.GetMCPToolRequest\x1a\x0f.mcp.v1.MCPTool\"\x1b\x82\xd3\xe4\x93\x02\x15\x12\x13/api/mcp/tools/{id}\x12e\n" +
-	"\rToggleMCPTool\x12\x1c.mcp.v1.ToggleMCPToolRequest\x1a\x0f.mcp.v1.MCPTool\"%\x82\xd3\xe4\x93\x02\x1f:\x01*\"\x1a/api/mcp/tools/{id}/toggle\x12f\n" +
+	"\rToggleMCPTool\x12\x1c.mcp.v1.ToggleMCPToolRequest\x1a\x0f.mcp.v1.MCPTool\"%\x82\xd3\xe4\x93\x02\x1f:\x01*\"\x1a/api/mcp/tools/{id}/toggle\x12^\n" +
+	"\rUpdateMCPTool\x12\x1c.mcp.v1.UpdateMCPToolRequest\x1a\x0f.mcp.v1.MCPTool\"\x1e\x82\xd3\xe4\x93\x02\x18:\x01*\x1a\x13/api/mcp/tools/{id}\x12f\n" +
 	"\rDeleteMCPTool\x12\x1c.mcp.v1.DeleteMCPToolRequest\x1a\x1a.mcp.v1.DeleteMCPToolReply\"\x1b\x82\xd3\xe4\x93\x02\x15*\x13/api/mcp/tools/{id}\x12h\n" +
 	"\vCallMCPTool\x12\x1a.mcp.v1.CallMCPToolRequest\x1a\x18.mcp.v1.CallMCPToolReply\"#\x82\xd3\xe4\x93\x02\x1d:\x01*\"\x18/api/mcp/tools/{id}/call\x12\x80\x01\n" +
 	"\x13PreviewMCPProxySpec\x12\".mcp.v1.PreviewMCPProxySpecRequest\x1a .mcp.v1.PreviewMCPProxySpecReply\"#\x82\xd3\xe4\x93\x02\x1d:\x01*\"\x18/api/mcp/proxies/previewB\x18Z\x16go_agent/api/mcp/v1;v1b\x06proto3"
@@ -3098,7 +3210,7 @@ func file_mcp_v1_mcp_proto_rawDescGZIP() []byte {
 	return file_mcp_v1_mcp_proto_rawDescData
 }
 
-var file_mcp_v1_mcp_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
+var file_mcp_v1_mcp_proto_msgTypes = make([]protoimpl.MessageInfo, 47)
 var file_mcp_v1_mcp_proto_goTypes = []any{
 	(*MCPStatus)(nil),                  // 0: mcp.v1.MCPStatus
 	(*MCPTool)(nil),                    // 1: mcp.v1.MCPTool
@@ -3134,30 +3246,31 @@ var file_mcp_v1_mcp_proto_goTypes = []any{
 	(*ListMCPToolsReply)(nil),          // 31: mcp.v1.ListMCPToolsReply
 	(*GetMCPToolRequest)(nil),          // 32: mcp.v1.GetMCPToolRequest
 	(*ToggleMCPToolRequest)(nil),       // 33: mcp.v1.ToggleMCPToolRequest
-	(*DeleteMCPToolRequest)(nil),       // 34: mcp.v1.DeleteMCPToolRequest
-	(*DeleteMCPToolReply)(nil),         // 35: mcp.v1.DeleteMCPToolReply
-	(*SearchMCPToolsRequest)(nil),      // 36: mcp.v1.SearchMCPToolsRequest
-	(*SearchMCPToolsReply)(nil),        // 37: mcp.v1.SearchMCPToolsReply
-	(*CallMCPToolRequest)(nil),         // 38: mcp.v1.CallMCPToolRequest
-	(*CallMCPToolReply)(nil),           // 39: mcp.v1.CallMCPToolReply
-	nil,                                // 40: mcp.v1.MCPServer.HeadersEntry
-	nil,                                // 41: mcp.v1.MCPServer.EnvEntry
-	nil,                                // 42: mcp.v1.CreateMCPServerRequest.HeadersEntry
-	nil,                                // 43: mcp.v1.CreateMCPServerRequest.EnvEntry
-	nil,                                // 44: mcp.v1.UpdateMCPServerRequest.HeadersEntry
-	nil,                                // 45: mcp.v1.UpdateMCPServerRequest.EnvEntry
+	(*UpdateMCPToolRequest)(nil),       // 34: mcp.v1.UpdateMCPToolRequest
+	(*DeleteMCPToolRequest)(nil),       // 35: mcp.v1.DeleteMCPToolRequest
+	(*DeleteMCPToolReply)(nil),         // 36: mcp.v1.DeleteMCPToolReply
+	(*SearchMCPToolsRequest)(nil),      // 37: mcp.v1.SearchMCPToolsRequest
+	(*SearchMCPToolsReply)(nil),        // 38: mcp.v1.SearchMCPToolsReply
+	(*CallMCPToolRequest)(nil),         // 39: mcp.v1.CallMCPToolRequest
+	(*CallMCPToolReply)(nil),           // 40: mcp.v1.CallMCPToolReply
+	nil,                                // 41: mcp.v1.MCPServer.HeadersEntry
+	nil,                                // 42: mcp.v1.MCPServer.EnvEntry
+	nil,                                // 43: mcp.v1.CreateMCPServerRequest.HeadersEntry
+	nil,                                // 44: mcp.v1.CreateMCPServerRequest.EnvEntry
+	nil,                                // 45: mcp.v1.UpdateMCPServerRequest.HeadersEntry
+	nil,                                // 46: mcp.v1.UpdateMCPServerRequest.EnvEntry
 }
 var file_mcp_v1_mcp_proto_depIdxs = []int32{
-	40, // 0: mcp.v1.MCPServer.headers:type_name -> mcp.v1.MCPServer.HeadersEntry
-	41, // 1: mcp.v1.MCPServer.env:type_name -> mcp.v1.MCPServer.EnvEntry
+	41, // 0: mcp.v1.MCPServer.headers:type_name -> mcp.v1.MCPServer.HeadersEntry
+	42, // 1: mcp.v1.MCPServer.env:type_name -> mcp.v1.MCPServer.EnvEntry
 	0,  // 2: mcp.v1.MCPServer.status:type_name -> mcp.v1.MCPStatus
 	1,  // 3: mcp.v1.MCPServer.tools:type_name -> mcp.v1.MCPTool
 	1,  // 4: mcp.v1.MCPToolHit.tool:type_name -> mcp.v1.MCPTool
 	2,  // 5: mcp.v1.ListMCPServersReply.servers:type_name -> mcp.v1.MCPServer
-	42, // 6: mcp.v1.CreateMCPServerRequest.headers:type_name -> mcp.v1.CreateMCPServerRequest.HeadersEntry
-	43, // 7: mcp.v1.CreateMCPServerRequest.env:type_name -> mcp.v1.CreateMCPServerRequest.EnvEntry
-	44, // 8: mcp.v1.UpdateMCPServerRequest.headers:type_name -> mcp.v1.UpdateMCPServerRequest.HeadersEntry
-	45, // 9: mcp.v1.UpdateMCPServerRequest.env:type_name -> mcp.v1.UpdateMCPServerRequest.EnvEntry
+	43, // 6: mcp.v1.CreateMCPServerRequest.headers:type_name -> mcp.v1.CreateMCPServerRequest.HeadersEntry
+	44, // 7: mcp.v1.CreateMCPServerRequest.env:type_name -> mcp.v1.CreateMCPServerRequest.EnvEntry
+	45, // 8: mcp.v1.UpdateMCPServerRequest.headers:type_name -> mcp.v1.UpdateMCPServerRequest.HeadersEntry
+	46, // 9: mcp.v1.UpdateMCPServerRequest.env:type_name -> mcp.v1.UpdateMCPServerRequest.EnvEntry
 	16, // 10: mcp.v1.PreviewMCPProxySpecReply.operations:type_name -> mcp.v1.MCPProxyOperation
 	7,  // 11: mcp.v1.SetMCPClientRequest.client:type_name -> mcp.v1.MCPClientOptions
 	4,  // 12: mcp.v1.SyncMCPServerReply.result:type_name -> mcp.v1.SyncResult
@@ -3180,37 +3293,39 @@ var file_mcp_v1_mcp_proto_depIdxs = []int32{
 	26, // 29: mcp.v1.MCPService.SyncMCPServer:input_type -> mcp.v1.SyncMCPServerRequest
 	25, // 30: mcp.v1.MCPService.SetMCPClient:input_type -> mcp.v1.SetMCPClientRequest
 	30, // 31: mcp.v1.MCPService.ListMCPTools:input_type -> mcp.v1.ListMCPToolsRequest
-	36, // 32: mcp.v1.MCPService.SearchMCPTools:input_type -> mcp.v1.SearchMCPToolsRequest
-	38, // 33: mcp.v1.MCPService.CallMCPToolByName:input_type -> mcp.v1.CallMCPToolRequest
+	37, // 32: mcp.v1.MCPService.SearchMCPTools:input_type -> mcp.v1.SearchMCPToolsRequest
+	39, // 33: mcp.v1.MCPService.CallMCPToolByName:input_type -> mcp.v1.CallMCPToolRequest
 	32, // 34: mcp.v1.MCPService.GetMCPTool:input_type -> mcp.v1.GetMCPToolRequest
 	33, // 35: mcp.v1.MCPService.ToggleMCPTool:input_type -> mcp.v1.ToggleMCPToolRequest
-	34, // 36: mcp.v1.MCPService.DeleteMCPTool:input_type -> mcp.v1.DeleteMCPToolRequest
-	38, // 37: mcp.v1.MCPService.CallMCPTool:input_type -> mcp.v1.CallMCPToolRequest
-	17, // 38: mcp.v1.MCPService.PreviewMCPProxySpec:input_type -> mcp.v1.PreviewMCPProxySpecRequest
-	3,  // 39: mcp.v1.MCPService.GetMCPStats:output_type -> mcp.v1.MCPStats
-	10, // 40: mcp.v1.MCPService.ListMCPNamespaces:output_type -> mcp.v1.ListMCPNamespacesReply
-	12, // 41: mcp.v1.MCPService.ListMCPServers:output_type -> mcp.v1.ListMCPServersReply
-	2,  // 42: mcp.v1.MCPService.CreateMCPServer:output_type -> mcp.v1.MCPServer
-	29, // 43: mcp.v1.MCPService.SyncAllMCPServers:output_type -> mcp.v1.SyncAllMCPServersReply
-	2,  // 44: mcp.v1.MCPService.GetMCPServer:output_type -> mcp.v1.MCPServer
-	2,  // 45: mcp.v1.MCPService.UpdateMCPServer:output_type -> mcp.v1.MCPServer
-	20, // 46: mcp.v1.MCPService.DeleteMCPServer:output_type -> mcp.v1.DeleteMCPServerReply
-	2,  // 47: mcp.v1.MCPService.ToggleMCPServer:output_type -> mcp.v1.MCPServer
-	0,  // 48: mcp.v1.MCPService.ConnectMCPServer:output_type -> mcp.v1.MCPStatus
-	0,  // 49: mcp.v1.MCPService.DisconnectMCPServer:output_type -> mcp.v1.MCPStatus
-	0,  // 50: mcp.v1.MCPService.PingMCPServer:output_type -> mcp.v1.MCPStatus
-	27, // 51: mcp.v1.MCPService.SyncMCPServer:output_type -> mcp.v1.SyncMCPServerReply
-	0,  // 52: mcp.v1.MCPService.SetMCPClient:output_type -> mcp.v1.MCPStatus
-	31, // 53: mcp.v1.MCPService.ListMCPTools:output_type -> mcp.v1.ListMCPToolsReply
-	37, // 54: mcp.v1.MCPService.SearchMCPTools:output_type -> mcp.v1.SearchMCPToolsReply
-	39, // 55: mcp.v1.MCPService.CallMCPToolByName:output_type -> mcp.v1.CallMCPToolReply
-	1,  // 56: mcp.v1.MCPService.GetMCPTool:output_type -> mcp.v1.MCPTool
-	1,  // 57: mcp.v1.MCPService.ToggleMCPTool:output_type -> mcp.v1.MCPTool
-	35, // 58: mcp.v1.MCPService.DeleteMCPTool:output_type -> mcp.v1.DeleteMCPToolReply
-	39, // 59: mcp.v1.MCPService.CallMCPTool:output_type -> mcp.v1.CallMCPToolReply
-	18, // 60: mcp.v1.MCPService.PreviewMCPProxySpec:output_type -> mcp.v1.PreviewMCPProxySpecReply
-	39, // [39:61] is the sub-list for method output_type
-	17, // [17:39] is the sub-list for method input_type
+	34, // 36: mcp.v1.MCPService.UpdateMCPTool:input_type -> mcp.v1.UpdateMCPToolRequest
+	35, // 37: mcp.v1.MCPService.DeleteMCPTool:input_type -> mcp.v1.DeleteMCPToolRequest
+	39, // 38: mcp.v1.MCPService.CallMCPTool:input_type -> mcp.v1.CallMCPToolRequest
+	17, // 39: mcp.v1.MCPService.PreviewMCPProxySpec:input_type -> mcp.v1.PreviewMCPProxySpecRequest
+	3,  // 40: mcp.v1.MCPService.GetMCPStats:output_type -> mcp.v1.MCPStats
+	10, // 41: mcp.v1.MCPService.ListMCPNamespaces:output_type -> mcp.v1.ListMCPNamespacesReply
+	12, // 42: mcp.v1.MCPService.ListMCPServers:output_type -> mcp.v1.ListMCPServersReply
+	2,  // 43: mcp.v1.MCPService.CreateMCPServer:output_type -> mcp.v1.MCPServer
+	29, // 44: mcp.v1.MCPService.SyncAllMCPServers:output_type -> mcp.v1.SyncAllMCPServersReply
+	2,  // 45: mcp.v1.MCPService.GetMCPServer:output_type -> mcp.v1.MCPServer
+	2,  // 46: mcp.v1.MCPService.UpdateMCPServer:output_type -> mcp.v1.MCPServer
+	20, // 47: mcp.v1.MCPService.DeleteMCPServer:output_type -> mcp.v1.DeleteMCPServerReply
+	2,  // 48: mcp.v1.MCPService.ToggleMCPServer:output_type -> mcp.v1.MCPServer
+	0,  // 49: mcp.v1.MCPService.ConnectMCPServer:output_type -> mcp.v1.MCPStatus
+	0,  // 50: mcp.v1.MCPService.DisconnectMCPServer:output_type -> mcp.v1.MCPStatus
+	0,  // 51: mcp.v1.MCPService.PingMCPServer:output_type -> mcp.v1.MCPStatus
+	27, // 52: mcp.v1.MCPService.SyncMCPServer:output_type -> mcp.v1.SyncMCPServerReply
+	0,  // 53: mcp.v1.MCPService.SetMCPClient:output_type -> mcp.v1.MCPStatus
+	31, // 54: mcp.v1.MCPService.ListMCPTools:output_type -> mcp.v1.ListMCPToolsReply
+	38, // 55: mcp.v1.MCPService.SearchMCPTools:output_type -> mcp.v1.SearchMCPToolsReply
+	40, // 56: mcp.v1.MCPService.CallMCPToolByName:output_type -> mcp.v1.CallMCPToolReply
+	1,  // 57: mcp.v1.MCPService.GetMCPTool:output_type -> mcp.v1.MCPTool
+	1,  // 58: mcp.v1.MCPService.ToggleMCPTool:output_type -> mcp.v1.MCPTool
+	1,  // 59: mcp.v1.MCPService.UpdateMCPTool:output_type -> mcp.v1.MCPTool
+	36, // 60: mcp.v1.MCPService.DeleteMCPTool:output_type -> mcp.v1.DeleteMCPToolReply
+	40, // 61: mcp.v1.MCPService.CallMCPTool:output_type -> mcp.v1.CallMCPToolReply
+	18, // 62: mcp.v1.MCPService.PreviewMCPProxySpec:output_type -> mcp.v1.PreviewMCPProxySpecReply
+	40, // [40:63] is the sub-list for method output_type
+	17, // [17:40] is the sub-list for method input_type
 	17, // [17:17] is the sub-list for extension type_name
 	17, // [17:17] is the sub-list for extension extendee
 	0,  // [0:17] is the sub-list for field type_name
@@ -3227,7 +3342,7 @@ func file_mcp_v1_mcp_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_mcp_v1_mcp_proto_rawDesc), len(file_mcp_v1_mcp_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   46,
+			NumMessages:   47,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

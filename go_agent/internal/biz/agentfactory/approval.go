@@ -32,7 +32,8 @@ import (
 const (
 	// approvalPolicyVersion 审批策略版本。改动「什么需要审批」的规则时必须递增：
 	// 旧版本下发出的凭据随之失效（宁可多问一次人，也不让旧策略的授权在新策略下继续生效）。
-	approvalPolicyVersion = "approval/v2"
+	// v3：新增「工具级审核设置」（工具列表里配置的 require_approval + 审核人名单）。
+	approvalPolicyVersion = "approval/v3"
 	// defaultApprovalTTL 凭据有效期：批准后超过该时长未执行，需要重新审批。
 	// 挂起任务不会立刻被 worker 拾起，但也不该把一次批准变成长期通行证。
 	defaultApprovalTTL = 24 * time.Hour
@@ -69,6 +70,8 @@ type approvalRequest struct {
 	HighRisk      bool           `json:"high_risk,omitempty"`
 	AgentKey      string         `json:"agent_key,omitempty"`
 	PolicyVersion string         `json:"policy_version"`
+	// Approvers 工具级审核设置里配置的审核人名单（为空 = 按默认规则）
+	Approvers     []string       `json:"approvers,omitempty"`
 	CreatedAt     time.Time      `json:"created_at"`
 }
 
@@ -150,18 +153,40 @@ func humanGate(def *AgentDef) bool {
 	return len(def.RequireApproval) > 0 || strings.EqualFold(def.RiskPauseLevel, "high")
 }
 
-// approvalReason 这次调用是否需要人工审批，返回触发原因（空 = 不需要）。
+// toolPolicyFor 读取能力对应的 MCP 工具策略（幂等 / 审核设置）。
+// 非 mcp 能力、未接线策略端口或工具查不到时返回 nil（按原有规则判定）。
+func (u *UseCase) toolPolicyFor(ctx context.Context, ability string) *mcp.Tool {
+	if u.tools == nil || !strings.HasPrefix(ability, CapToolPrefix) {
+		return nil
+	}
+	tp, ok := u.tools.(ToolPolicyPort)
+	if !ok {
+		return nil
+	}
+	t, err := tp.ResolveTool(ctx, 0, strings.TrimPrefix(ability, CapToolPrefix))
+	if err != nil || t == nil {
+		return nil
+	}
+	return t
+}
+
+// approvalReason 这次调用是否需要人工审批，返回触发原因与审核人名单（空 = 不需要）。
 //
-// 顺序有意义：先看是否已就这次参数批准过，再看静态高危，最后看 Agent 声明。
-func approvalReason(def *AgentDef, st *RunState, ability string, args map[string]any) string {
+// 顺序有意义：先看是否已就这次参数批准过，再看工具级审核设置，再看静态高危，
+// 最后看 Agent 声明。
+func (u *UseCase) approvalReason(ctx context.Context, def *AgentDef, st *RunState, ability string, args map[string]any) (string, []string) {
 	if def == nil {
-		return ""
+		return "", nil
 	}
 	if _, ok := st.approvedCall(ability, args); ok {
-		return ""
+		return "", nil
+	}
+	// 工具级审核设置（MCP 服务与工具页里配置）：开启后 Agent 自动调用必须人工审核
+	if t := u.toolPolicyFor(ctx, ability); t != nil && t.RequireApproval {
+		return "tool_require_approval", t.Approvers
 	}
 	if toolHighRisk(ability) {
-		return "static_risk"
+		return "static_risk", nil
 	}
 	for _, p := range def.RequireApproval {
 		p = strings.TrimSpace(p)
@@ -170,15 +195,15 @@ func approvalReason(def *AgentDef, st *RunState, ability string, args map[string
 		}
 		if strings.HasSuffix(p, "*") {
 			if strings.HasPrefix(ability, strings.TrimSuffix(p, "*")) {
-				return "require_approval"
+				return "require_approval", nil
 			}
 			continue
 		}
 		if p == ability {
-			return "require_approval"
+			return "require_approval", nil
 		}
 	}
-	return ""
+	return "", nil
 }
 
 // gateApproval 人工审批闸门。
@@ -192,16 +217,16 @@ func (u *UseCase) gateApproval(ctx context.Context, rec *Recorder, ability strin
 		// 没有 Agent 上下文时 authorizeCapability 已经拒绝，这里不重复判断
 		return nil
 	}
-	reason := approvalReason(rec.def, rec.st, ability, args)
+	reason, approvers := u.approvalReason(ctx, rec.def, rec.st, ability, args)
 	if reason == "" {
 		return nil
 	}
-	return u.pauseForApproval(ctx, rec, ability, args, reason, toolHighRisk(ability))
+	return u.pauseForApproval(ctx, rec, ability, args, reason, toolHighRisk(ability), approvers)
 }
 
 // pauseForApproval 挂起任务等人批：写游标 + checkpoint + paused 事件 + 审计。
 // 返回 ErrApprovalNeeded，上层（executeTaskNow）据此把任务置 paused 并保留 checkpoint。
-func (u *UseCase) pauseForApproval(ctx context.Context, rec *Recorder, ability string, args map[string]any, reason string, highRisk bool) error {
+func (u *UseCase) pauseForApproval(ctx context.Context, rec *Recorder, ability string, args map[string]any, reason string, highRisk bool, approvers []string) error {
 	if rec == nil {
 		return ErrApprovalNeeded
 	}
@@ -217,6 +242,7 @@ func (u *UseCase) pauseForApproval(ctx context.Context, rec *Recorder, ability s
 		Reason:        reason,
 		HighRisk:      highRisk,
 		PolicyVersion: approvalPolicyVersion,
+		Approvers:     approvers,
 		CreatedAt:     time.Now(),
 	}
 	if b, err := json.Marshal(args); err == nil && len(b) <= approvalArgsCap {
@@ -239,11 +265,13 @@ func (u *UseCase) pauseForApproval(ctx context.Context, rec *Recorder, ability s
 		"ability": ability, "args": args, "args_hash": req.ArgsHash,
 		"reason": reason, "high_risk": highRisk,
 		"policy_version": approvalPolicyVersion, "agent": agentKey,
+		"approvers": approvers,
 	})
 	audit.Info(ctx, "agentfactory.approval.requested", "capability", ability, map[string]any{
 		"task_id": taskID, "agent": agentKey, "reason": reason,
 		"high_risk": highRisk, "args_hash": req.ArgsHash,
 		"policy_version": approvalPolicyVersion,
+		"approvers":      approvers,
 	})
 	return ErrApprovalNeeded
 }
@@ -294,6 +322,19 @@ func childApprovalError(child *Task, agentKey string) error {
 func (u *UseCase) checkApprover(ctx context.Context, t *Task, req approvalRequest) (selfApproved bool, err error) {
 	by := identity.UserID(ctx)
 	self := strings.EqualFold(strings.TrimSpace(by), strings.TrimSpace(t.UserID))
+	// 工具级审核人名单：配置了就只允许名单内用户审批（大小写不敏感）。
+	// 名单显式授权的人即使不是管理员也可以批；但高危调用的自批仍要求管理员。
+	if len(req.Approvers) > 0 {
+		if !containsApprover(req.Approvers, by) {
+			audit.Denied(ctx, "agentfactory.task.approve", "task", fmt.Sprint(t.ID), "approver_not_in_list")
+			return false, ErrApprovalForbidden
+		}
+		if self && req.HighRisk && !identity.AdminAllowed(ctx) {
+			audit.Denied(ctx, "agentfactory.task.approve", "task", fmt.Sprint(t.ID), "self_approve_high_risk")
+			return false, ErrApprovalSelfApprove
+		}
+		return self, nil
+	}
 	switch {
 	case self && req.HighRisk && !identity.AdminAllowed(ctx):
 		audit.Denied(ctx, "agentfactory.task.approve", "task", fmt.Sprint(t.ID), "self_approve_high_risk")
@@ -305,4 +346,18 @@ func (u *UseCase) checkApprover(ctx context.Context, t *Task, req approvalReques
 		return false, ErrApprovalForbidden
 	}
 	return false, nil
+}
+
+// containsApprover 审批人是否在名单内（去空白、大小写不敏感）
+func containsApprover(list []string, userID string) bool {
+	u := strings.TrimSpace(userID)
+	if u == "" {
+		return false
+	}
+	for _, a := range list {
+		if strings.EqualFold(strings.TrimSpace(a), u) {
+			return true
+		}
+	}
+	return false
 }

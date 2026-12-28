@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"go_agent/internal/biz/history"
 	"go_agent/internal/pkg/principal"
@@ -597,6 +598,53 @@ func (u *UseCase) SetToolEnabled(ctx context.Context, id uint64, enabled bool) (
 	return t, nil
 }
 
+// UpdateToolPolicy 更新工具的幂等 / 审核设置。
+//
+// Idempotent：任务重试时是否保证幂等（false 则不查幂等记录，每次照常执行）。
+// RequireApproval + Approvers：Agent 自动调用时是否需人工审核、由谁审核。
+// 设置更新后同步刷新 Redis 缓存，避免旧缓存里的策略字段继续生效。
+func (u *UseCase) UpdateToolPolicy(ctx context.Context, id uint64, idempotent, requireApproval bool, approvers []string) (*Tool, error) {
+	t, err := u.repo.GetTool(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	clean := normalizeApprovers(approvers)
+	if err := u.repo.UpdateToolPolicy(ctx, id, idempotent, requireApproval, clean); err != nil {
+		return nil, err
+	}
+	t.Idempotent = idempotent
+	t.RequireApproval = requireApproval
+	t.Approvers = clean
+	t.UpdatedAt = time.Now()
+	_ = u.cache.PutTools(ctx, []Tool{*t})
+	return t, nil
+}
+
+// normalizeApprovers 审核人用户名归一化：去空白、去空项、按小写去重、限制数量与长度。
+func normalizeApprovers(in []string) []string {
+	out := make([]string, 0, len(in))
+	seen := make(map[string]bool, len(in))
+	for _, raw := range in {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		if utf8.RuneCountInString(name) > 128 {
+			name = string([]rune(name)[:128])
+		}
+		key := strings.ToLower(name)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, name)
+		if len(out) >= 50 {
+			break
+		}
+	}
+	return out
+}
+
 // DeleteTool 删除工具（元数据、向量、缓存）
 func (u *UseCase) DeleteTool(ctx context.Context, id uint64) error {
 	t, err := u.repo.GetTool(ctx, id)
@@ -777,8 +825,13 @@ func (u *UseCase) CallTool(ctx context.Context, toolID uint64, uniqueName string
 		}
 	}
 
-	// 幂等回放：命中成功记录直接返回，不再调用工具
+	// 幂等回放：命中成功记录直接返回，不再调用工具。
+	// 只有工具开启了「幂等设置」才参与去重：未开启的工具每次调用都照常执行
+	// （不查记录、不落记录），对应「如果任务重试不需要保证幂等则继续执行」。
 	idemKey := IdemKeyFrom(ctx)
+	if !t.Idempotent {
+		idemKey = ""
+	}
 	if idemKey != "" {
 		if hit, rerr := u.repo.GetCallRecord(ctx, idemKey); rerr != nil {
 			// 幂等存储故障不能阻断调用：降级为不去重（有副作用重复的
@@ -965,6 +1018,7 @@ func buildTools(s Server, remote []RemoteTool) []Tool {
 			OutputSchema: compactJSON(rt.OutputSchema),
 			Tags:         annotationTags(rt.Annotations),
 			Enabled:      true,
+			Idempotent:   true, // 新工具默认开启幂等，可在工具列表「幂等设置」里关闭
 		})
 	}
 	return out

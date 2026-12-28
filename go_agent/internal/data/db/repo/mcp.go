@@ -230,6 +230,10 @@ func (r *MCPRepo) UpsertTools(ctx context.Context, serverID uint64, tools []mcp.
 			t.ID = old.ID
 			t.Enabled = old.Enabled // 保留本地启停状态
 			t.CreatedAt = old.CreatedAt
+			// 保留本地幂等 / 审核设置：同步只刷新远端元数据，不能覆盖运维策略
+			t.Idempotent = old.Idempotent
+			t.RequireApproval = old.RequireApproval
+			t.Approvers = decodeList(old.Approvers)
 			if toolChanged(old, po) {
 				if err := r.db.WithContext(ctx).Model(&models.ToolPO{}).
 					Where("id = ?", old.ID).
@@ -257,6 +261,13 @@ func (r *MCPRepo) UpsertTools(ctx context.Context, serverID uint64, tools []mcp.
 			continue
 		}
 
+		// 新工具默认开启幂等（与历史行为一致）、不要求人工审核
+		po.Idempotent = true
+		po.RequireApproval = false
+		po.Approvers = "[]"
+		t.Idempotent = true
+		t.RequireApproval = false
+		t.Approvers = nil
 		id, err := r.insertTool(ctx, serverID, po)
 		if err != nil {
 			return stat, nil, err
@@ -520,6 +531,9 @@ func toolToBiz(po *models.ToolPO, serverName, namespace string) *mcp.Tool {
 		Vectorized:   po.Vectorized,
 		Version:      po.Version,
 		Route:        po.Route,
+		Idempotent:   po.Idempotent,
+		RequireApproval: po.RequireApproval,
+		Approvers:       decodeList(po.Approvers),
 		CreatedAt:    po.CreatedAt,
 		UpdatedAt:    po.UpdatedAt,
 	}
@@ -573,9 +587,26 @@ func toolFromBiz(serverID uint64, t *mcp.Tool) *models.ToolPO {
 		Tags:         encodeList(t.Tags),
 		Enabled:      t.Enabled,
 		Vectorized:   t.Vectorized,
-		Version:      clip(strings.TrimSpace(t.Version), 64),
-		Route:        t.Route,
+		Version:         clip(strings.TrimSpace(t.Version), 64),
+		Route:           t.Route,
+		Idempotent:      t.Idempotent,
+		RequireApproval: t.RequireApproval,
+		Approvers:       encodeList(t.Approvers),
 	}
+}
+
+// UpdateToolPolicy 更新工具的幂等 / 审核设置（本地运维策略，不参与远端同步）。
+func (r *MCPRepo) UpdateToolPolicy(ctx context.Context, id uint64, idempotent, requireApproval bool, approvers []string) error {
+	// 不能用 RowsAffected 判断存在性：MySQL 默认返回「实际变更行数」，
+	// 提交与原值相同的设置时影响行数为 0，会被误判成工具不存在。
+	// 调用方（UseCase.UpdateToolPolicy）在写入前已通过 GetTool 确认工具存在。
+	return r.db.WithContext(ctx).Model(&models.ToolPO{}).
+		Where("id = ? AND deleted_at IS NULL", id).
+		Updates(map[string]any{
+			"idempotent":       idempotent,
+			"require_approval": requireApproval,
+			"approvers":        encodeList(approvers),
+		}).Error
 }
 
 // toolChanged 内容是否变化（启停状态是本地决策，不参与比较）

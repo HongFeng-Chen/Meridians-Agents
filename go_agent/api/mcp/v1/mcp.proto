@@ -57,6 +57,12 @@ message MCPTool {
   string updated_at = 17 [json_name = "updated_at"];
   // proxy 工具到 HTTP 请求的映射（JSON：method/path/params/body_type）
   string route = 18 [json_name = "route"];
+  // 幂等设置：任务重试时是否需要保证幂等（true：任务+工具已成功则回放结果，不重复执行）
+  bool idempotent = 19 [json_name = "idempotent"];
+  // 审核设置：Agent 自动调用时是否需要人工审核
+  bool require_approval = 20 [json_name = "require_approval"];
+  // 审核人用户名列表（为空时按默认规则：请求人 / 管理员）
+  repeated string approvers = 21 [json_name = "approvers"];
 }
 
 // MCPServer MCP 服务
@@ -304,6 +310,17 @@ message ToggleMCPToolRequest {
   bool enabled = 2 [json_name = "enabled"];
 }
 
+// UpdateMCPToolRequest 更新工具的幂等 / 审核设置。
+message UpdateMCPToolRequest {
+  uint64 id = 1 [(google.api.field_behavior) = REQUIRED, json_name = "id"];
+  // 任务重试时是否需要保证幂等
+  bool idempotent = 2 [json_name = "idempotent"];
+  // Agent 自动调用时是否需要人工审核
+  bool require_approval = 3 [json_name = "require_approval"];
+  // 审核人用户名列表（require_approval=true 时生效；为空走默认规则）
+  repeated string approvers = 4 [json_name = "approvers"];
+}
+
 message DeleteMCPToolRequest {
   uint64 id = 1 [(google.api.field_behavior) = REQUIRED, json_name = "id"];
 }
@@ -478,6 +495,14 @@ service MCPService {
   rpc ToggleMCPTool(ToggleMCPToolRequest) returns (MCPTool) {
     option (google.api.http) = {
       post: "/api/mcp/tools/{id}/toggle"
+      body: "*"
+    };
+  }
+
+  // UpdateMCPTool 更新工具策略（幂等设置 / 审核设置）。
+  rpc UpdateMCPTool(UpdateMCPToolRequest) returns (MCPTool) {
+    option (google.api.http) = {
+      put: "/api/mcp/tools/{id}"
       body: "*"
     };
   }

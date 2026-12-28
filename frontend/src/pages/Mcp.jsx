@@ -311,6 +311,11 @@ export default function Mcp() {
   const [callArgs, setCallArgs] = useState('{}');
   const [callOut, setCallOut] = useState(null);
 
+  // 工具策略（幂等设置 / 审核设置）
+  const [policyTarget, setPolicyTarget] = useState(null);
+  const [policyForm, setPolicyForm] = useState({ idempotent: true, require_approval: false, approvers: [] });
+  const [policyUsers, setPolicyUsers] = useState([]);
+
   // 语义召回
   const [recallQuery, setRecallQuery] = useState('');
   const [recallNs, setRecallNs] = useState('');
@@ -601,6 +606,61 @@ export default function Mcp() {
     setCallArgs(argsSkeleton(tool));
     setCallOut(null);
     setError('');
+  };
+
+  // —— 工具策略：幂等设置 / 审核设置 ——
+  const openPolicy = async (tool) => {
+    setError('');
+    setPolicyTarget(tool);
+    setPolicyForm({
+      idempotent: !!tool.idempotent,
+      require_approval: !!tool.require_approval,
+      approvers: Array.isArray(tool.approvers) ? [...tool.approvers] : [],
+    });
+    try {
+      const us = await admin.listUsers({ limit: 200 });
+      setPolicyUsers(us.users || []);
+    } catch {
+      setPolicyUsers([]);
+    }
+  };
+
+  const toggleApprover = (username) => {
+    setPolicyForm((f) => ({
+      ...f,
+      approvers: f.approvers.some((a) => a.toLowerCase() === username.toLowerCase())
+        ? f.approvers.filter((a) => a.toLowerCase() !== username.toLowerCase())
+        : [...f.approvers, username],
+    }));
+  };
+
+  const savePolicy = async () => {
+    if (!policyTarget) return;
+    const payload = {
+      id: policyTarget.id,
+      idempotent: !!policyForm.idempotent,
+      require_approval: !!policyForm.require_approval,
+      approvers: policyForm.require_approval ? policyForm.approvers : [],
+    };
+    const res = await act('policy', () => mcp.updateMCPTool(payload));
+    if (!res) return;
+    // protojson 会省略 false / 空数组字段，这里按提交值落回本地状态而不是读响应
+    const next = {
+      ...policyTarget,
+      ...res,
+      idempotent: payload.idempotent,
+      require_approval: payload.require_approval,
+      approvers: payload.approvers,
+    };
+    setTools((prev) => prev.map((t) => (t.id === next.id ? next : t)));
+    setNotice(
+      `${next.unique_name} 策略已保存：${payload.idempotent ? '需要幂等' : '不需要幂等'} · ${
+        payload.require_approval
+          ? `需人工审核${payload.approvers.length ? `（${payload.approvers.join('、')}）` : '（未指定审核人，按默认规则）'}`
+          : '免审核'
+      }`,
+    );
+    setPolicyTarget(null);
   };
 
   const runCall = async () => {
@@ -1463,6 +1523,8 @@ export default function Mcp() {
                       <th>服务 / 命名空间</th>
                       <th>标签</th>
                       <th>状态</th>
+                      <th>幂等设置</th>
+                      <th>审核设置</th>
                       <th className="num">操作</th>
                     </tr>
                   </thead>
@@ -1502,6 +1564,37 @@ export default function Mcp() {
                         <td>
                           {t.enabled ? <Badge tone="ok">启用</Badge> : <Badge tone="warn">停用</Badge>}{' '}
                           {t.vectorized ? <Badge tone="indigo">已向量化</Badge> : <Badge>待向量化</Badge>}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn ghost sm"
+                            title="任务重试时是否需要保证幂等，点击设置"
+                            onClick={() => openPolicy(t)}
+                          >
+                            {t.idempotent ? <Badge tone="teal">需要幂等</Badge> : <Badge>不需要</Badge>}
+                          </button>
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="btn ghost sm"
+                            title="Agent 自动调用时是否需要人工审核，点击设置"
+                            onClick={() => openPolicy(t)}
+                          >
+                            {t.require_approval ? <Badge tone="warn">需人工审核</Badge> : <Badge>免审核</Badge>}
+                          </button>
+                          {t.require_approval && (
+                            <div
+                              className="cell-sub ellipsis"
+                              style={{ maxWidth: 180 }}
+                              title={(t.approvers || []).join('、')}
+                            >
+                              {(t.approvers || []).length > 0
+                                ? `审核人：${t.approvers.join('、')}`
+                                : '未指定审核人（默认规则）'}
+                            </div>
+                          )}
                         </td>
                         <td className="num">
                           <button className="btn ghost sm" type="button" onClick={() => openCall(t)}>
@@ -1702,6 +1795,100 @@ export default function Mcp() {
             </div>
           )}
         </Panel>
+      )}
+
+      {/* 工具策略：幂等设置 + 审核设置 */}
+      {policyTarget && (
+        <FormDrawer
+          title={`工具策略 · ${policyTarget.display_name || policyTarget.tool_name}`}
+          desc={policyTarget.unique_name}
+          onClose={() => setPolicyTarget(null)}
+          width="min(620px, 94vw)"
+        >
+          <div className="stack">
+            <div className="perm-sec-title">幂等设置</div>
+            <label className="field inline" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+              <input
+                type="checkbox"
+                checked={policyForm.idempotent}
+                onChange={(e) => setPolicyForm({ ...policyForm, idempotent: e.target.checked })}
+              />
+              <span>
+                <b>任务重试时保证幂等</b>
+                <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                  开启：任务重试再次调用该工具时，先按「任务 + 工具」判断是否已成功执行过；成功过直接回放上次结果，未执行或执行失败才真正执行。
+                  关闭：每次调用都照常执行，不做去重。
+                </div>
+              </span>
+            </label>
+
+            <div className="perm-sec-title">审核设置</div>
+            <label className="field inline" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+              <input
+                type="checkbox"
+                checked={policyForm.require_approval}
+                onChange={(e) =>
+                  setPolicyForm({
+                    ...policyForm,
+                    require_approval: e.target.checked,
+                    approvers: e.target.checked ? policyForm.approvers : [],
+                  })
+                }
+              />
+              <span>
+                <b>Agent 自动调用时需要人工审核</b>
+                <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                  开启后 Agent 任务自动调用该工具会挂起等待审核人批准；会话内 Agent 自动调用将被阻止，需人工确认。
+                </div>
+              </span>
+            </label>
+
+            {policyForm.require_approval && (
+              <>
+                <div className="field-label">审核人（可多选，仅名单内用户可批准；不选则按默认规则：请求人 / 管理员）</div>
+                {policyForm.approvers.length > 0 && (
+                  <div className="badges-row" style={{ flexWrap: 'wrap', gap: 6 }}>
+                    {policyForm.approvers.map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        className="btn ghost sm"
+                        title="移除审核人"
+                        onClick={() => toggleApprover(name)}
+                      >
+                        {name} ×
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 220, overflow: 'auto' }}>
+                  {policyUsers.map((u) => {
+                    const checked = policyForm.approvers.some((a) => a.toLowerCase() === u.username.toLowerCase());
+                    return (
+                      <label key={u.username} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <input type="checkbox" checked={checked} onChange={() => toggleApprover(u.username)} />
+                        <span>{u.display_name || u.username}</span>
+                        <span className="mono muted">({u.username})</span>
+                      </label>
+                    );
+                  })}
+                  {policyUsers.length === 0 && (
+                    <span className="muted">未加载到用户列表，可先保存，稍后再设置审核人。</span>
+                  )}
+                </div>
+              </>
+            )}
+
+            <div className="form-actions">
+              <button className="btn primary sm" type="button" onClick={savePolicy} disabled={busy === 'policy'}>
+                {busy === 'policy' ? <Spinner text="保存中" /> : '保存策略'}
+              </button>
+              <button className="btn ghost sm" type="button" onClick={() => setPolicyTarget(null)}>
+                取消
+              </button>
+            </div>
+          </div>
+        </FormDrawer>
       )}
 
       {/* 可使用人员：默认只有归属人可用，可共享给当前租户内其他用户 */}

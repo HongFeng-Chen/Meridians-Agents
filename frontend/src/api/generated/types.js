@@ -417,6 +417,8 @@
  * @property {string} [updated_at]
  * @property {string} [proxy_config] - proxy 模式：Swagger/OpenAPI 导入配置（JSON 原文，结构见 ProxySpec）。 读接口返回的凭证字段已打码（值为 ******），写回该值表示「不修改」。
  * @property {boolean} [has_credentials] - 是否配置了凭证（Authorization / token / password 等键存在且非空）。 读接口只给这个布尔，具体值一律不回显。
+ * @property {string} [owner_id] - 归属与租户：资源级授权锚点（默认创建者可用，同租户共享）。
+ * @property {string} [tenant_id]
  */
 
 /**
@@ -467,6 +469,9 @@
  * @property {string} [created_at]
  * @property {string} [updated_at]
  * @property {string} [route] - proxy 工具到 HTTP 请求的映射（JSON：method/path/params/body_type）
+ * @property {boolean} [idempotent] - 幂等设置：任务重试时是否需要保证幂等（true：任务+工具已成功则回放结果，不重复执行）
+ * @property {boolean} [require_approval] - 审核设置：Agent 自动调用时是否需要人工审核
+ * @property {string[]} [approvers] - 审核人用户名列表（为空时按默认规则：请求人 / 管理员）
  */
 
 /**
@@ -561,6 +566,15 @@
  * @property {string} [health_check_interval]
  * @property {string} [enabled]
  * @property {string} [proxy_config] - proxy 模式配置（JSON 原文）
+ */
+
+/**
+ * UpdateMCPToolRequest 更新工具的幂等 / 审核设置。
+ * @typedef {Object} UpdateMCPToolRequest
+ * @property {string} id
+ * @property {boolean} [idempotent] - 任务重试时是否需要保证幂等
+ * @property {boolean} [require_approval] - Agent 自动调用时是否需要人工审核
+ * @property {string[]} [approvers] - 审核人用户名列表（require_approval=true 时生效；为空走默认规则）
  */
 
 /* ---------- 记忆系统（MemoryService） ---------- */
@@ -1577,6 +1591,8 @@
  * @property {string} [installed_at]
  * @property {string} [updated_at]
  * @property {any} [execution] - 执行配置（V2 运行时）
+ * @property {string} [owner_id] - 归属（共享体系）：安装人默认可用，可共享给同租户用户
+ * @property {string} [tenant_id]
  */
 
 /**

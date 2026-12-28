@@ -288,14 +288,14 @@ func (u *UseCase) toolCapability(ctx context.Context, uniqueName string, args ma
 				audit.Denied(ctx, "agentfactory.risk.assess_failed", "capability", ability, rerr.Error())
 				rec.event(EventRiskAssess, rec.turn, map[string]any{"tool": uniqueName, "unavailable": true, "error": rerr.Error()})
 				if humanGate(rec.def) {
-					return "", u.pauseForApproval(ctx, rec, ability, args, "risk_assess_failed", toolHighRisk(ability))
+					return "", u.pauseForApproval(ctx, rec, ability, args, "risk_assess_failed", toolHighRisk(ability), nil)
 				}
 				return "", fmt.Errorf("风险评估服务不可用（%s），本次调用已阻止：该 Agent 未配置人工审批（risk_pause_level=high 或 require_approval），无法转人工。请稍后重试或改用只读方式",
 					truncateRunes(rerr.Error(), 200))
 			case v != nil && !v.Allow:
 				// 高危转人工（O3）：落 checkpoint + paused 事件，以哨兵错误上抛
 				if strings.EqualFold(rec.def.RiskPauseLevel, "high") {
-					return "", u.pauseForApproval(ctx, rec, ability, args, "risk_assess_high", true)
+					return "", u.pauseForApproval(ctx, rec, ability, args, "risk_assess_high", true, nil)
 				}
 				return "", fmt.Errorf("操作被风险评估拦截（%s）：%s。请改用更安全的只读方式，或交由人工处理", v.Level, truncateRunes(v.Reason, 200))
 			case v != nil && v.Level == "medium":

@@ -72,6 +72,15 @@ type ToolPO struct {
 	// 只有 transport=proxy 服务下的工具有值；MCP 原生工具为空。
 	Route string `gorm:"column:route;type:text" json:"route"`
 
+	// 幂等设置：任务重试时是否需要保证幂等。
+	// true：任务重试再次调用同一工具时先查 mcp_call_records，成功过直接回放结果；
+	// false：不查记录，每次照常执行。默认 true（保持历史行为）。
+	Idempotent bool `gorm:"column:idempotent;not null;default:true" json:"idempotent"`
+	// 审核设置：Agent 自动调用时是否需要人工审核。
+	RequireApproval bool `gorm:"column:require_approval;not null;default:false" json:"require_approval"`
+	// Approvers 审核人用户名列表（JSON 数组）；为空时按默认规则（请求人 / 管理员）。
+	Approvers string `gorm:"column:approvers;type:text" json:"approvers"`
+
 	CreatedAt time.Time      `gorm:"column:created_at;not null" json:"created_at"`
 	UpdatedAt time.Time      `gorm:"column:updated_at;not null" json:"updated_at"`
 	DeletedAt gorm.DeletedAt `gorm:"column:deleted_at;index:idx_tools_deleted" json:"-"`

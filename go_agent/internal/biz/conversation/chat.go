@@ -447,6 +447,16 @@ func (u *UseCase) execAction(ctx context.Context, convID string, act *chatAction
 		if u.deps == nil || u.deps.MCP == nil {
 			return "", "", fmt.Errorf("MCP 执行环境未配置")
 		}
+		// 工具级审核设置：开启了人工审核的工具不允许会话 Agent 自动调用，
+		// 避免「对话直连」成为绕过审批的后门。人工确认请走 MCP 工具页调用
+		// 或由 Agent 任务触发审批（任务会挂起等待审核人批准后执行）。
+		if t, terr := u.deps.MCP.ResolveTool(ctx, 0, name); terr == nil && t.RequireApproval {
+			msg := fmt.Sprintf("工具 %s 已开启人工审核，会话 Agent 自动调用需先由人工确认，本次调用已阻止", name)
+			if len(t.Approvers) > 0 {
+				msg += "（审核人：" + strings.Join(t.Approvers, "、") + "）"
+			}
+			return "", "mcp:" + name, fmt.Errorf("%s", msg)
+		}
 		res, err := u.deps.MCP.CallTool(ctx, 0, name, args)
 		if err != nil {
 			return "", "mcp:" + name, err

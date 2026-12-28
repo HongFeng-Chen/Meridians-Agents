@@ -39,6 +39,7 @@ const OperationMCPServiceSyncMCPServer = "/mcp.v1.MCPService/SyncMCPServer"
 const OperationMCPServiceToggleMCPServer = "/mcp.v1.MCPService/ToggleMCPServer"
 const OperationMCPServiceToggleMCPTool = "/mcp.v1.MCPService/ToggleMCPTool"
 const OperationMCPServiceUpdateMCPServer = "/mcp.v1.MCPService/UpdateMCPServer"
+const OperationMCPServiceUpdateMCPTool = "/mcp.v1.MCPService/UpdateMCPTool"
 
 type MCPServiceHTTPServer interface {
 	// CallMCPTool CallMCPTool 调用工具。
@@ -85,6 +86,8 @@ type MCPServiceHTTPServer interface {
 	ToggleMCPTool(context.Context, *ToggleMCPToolRequest) (*MCPTool, error)
 	// UpdateMCPServer UpdateMCPServer 更新服务配置。
 	UpdateMCPServer(context.Context, *UpdateMCPServerRequest) (*MCPServer, error)
+	// UpdateMCPTool UpdateMCPTool 更新工具策略（幂等设置 / 审核设置）。
+	UpdateMCPTool(context.Context, *UpdateMCPToolRequest) (*MCPTool, error)
 }
 
 func RegisterMCPServiceHTTPServer(s *http.Server, srv MCPServiceHTTPServer) {
@@ -108,6 +111,7 @@ func RegisterMCPServiceHTTPServer(s *http.Server, srv MCPServiceHTTPServer) {
 	r.Handle("POST", "/api/mcp/tools/call", _MCPService_CallMCPToolByName0_HTTP_Handler(srv))
 	r.Handle("GET", "/api/mcp/tools/{id}", _MCPService_GetMCPTool0_HTTP_Handler(srv))
 	r.Handle("POST", "/api/mcp/tools/{id}/toggle", _MCPService_ToggleMCPTool0_HTTP_Handler(srv))
+	r.Handle("PUT", "/api/mcp/tools/{id}", _MCPService_UpdateMCPTool0_HTTP_Handler(srv))
 	r.Handle("DELETE", "/api/mcp/tools/{id}", _MCPService_DeleteMCPTool0_HTTP_Handler(srv))
 	r.Handle("POST", "/api/mcp/tools/{id}/call", _MCPService_CallMCPTool0_HTTP_Handler(srv))
 	r.Handle("POST", "/api/mcp/proxies/preview", _MCPService_PreviewMCPProxySpec0_HTTP_Handler(srv))
@@ -507,6 +511,28 @@ func _MCPService_ToggleMCPTool0_HTTP_Handler(srv MCPServiceHTTPServer) func(ctx 
 	}
 }
 
+func _MCPService_UpdateMCPTool0_HTTP_Handler(srv MCPServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in UpdateMCPToolRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindVars(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationMCPServiceUpdateMCPTool)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.UpdateMCPTool(ctx, req.(*UpdateMCPToolRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*MCPTool)
+		return ctx.Result(200, reply)
+	}
+}
+
 func _MCPService_DeleteMCPTool0_HTTP_Handler(srv MCPServiceHTTPServer) func(ctx http.Context) error {
 	return func(ctx http.Context) error {
 		var in DeleteMCPToolRequest
@@ -615,6 +641,8 @@ type MCPServiceHTTPClient interface {
 	ToggleMCPTool(ctx context.Context, req *ToggleMCPToolRequest, opts ...http.CallOption) (rsp *MCPTool, err error)
 	// UpdateMCPServer UpdateMCPServer 更新服务配置。
 	UpdateMCPServer(ctx context.Context, req *UpdateMCPServerRequest, opts ...http.CallOption) (rsp *MCPServer, err error)
+	// UpdateMCPTool UpdateMCPTool 更新工具策略（幂等设置 / 审核设置）。
+	UpdateMCPTool(ctx context.Context, req *UpdateMCPToolRequest, opts ...http.CallOption) (rsp *MCPTool, err error)
 }
 
 type MCPServiceHTTPClientImpl struct {
@@ -998,6 +1026,24 @@ func (c *MCPServiceHTTPClientImpl) UpdateMCPServer(ctx context.Context, in *Upda
 		http.Accept("application/protojson"),
 		http.ContentType("application/protojson"),
 		http.Operation(OperationMCPServiceUpdateMCPServer),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "PUT", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateMCPTool UpdateMCPTool 更新工具策略（幂等设置 / 审核设置）。
+func (c *MCPServiceHTTPClientImpl) UpdateMCPTool(ctx context.Context, in *UpdateMCPToolRequest, opts ...http.CallOption) (*MCPTool, error) {
+	var out MCPTool
+	pattern := "/api/mcp/tools/{id}"
+	path := http.BuildPath(pattern, in)
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.ContentType("application/protojson"),
+		http.Operation(OperationMCPServiceUpdateMCPTool),
 		http.PathTemplate(pattern),
 	}, opts...)
 	err := c.cc.Invoke(ctx, "PUT", path, in, &out, opts...)

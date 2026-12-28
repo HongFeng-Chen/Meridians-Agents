@@ -677,6 +677,9 @@ func (u *UseCase) ApproveTask(ctx context.Context, id uint64, decision, note str
 		payload["policy_version"] = req.PolicyVersion
 		payload["expires_at"] = grant.ExpiresAt.Format(time.RFC3339)
 		payload["high_risk"] = req.HighRisk
+		if len(req.Approvers) > 0 {
+			payload["approvers"] = req.Approvers
+		}
 		if selfApproved {
 			payload["self_approved"] = true
 		}
