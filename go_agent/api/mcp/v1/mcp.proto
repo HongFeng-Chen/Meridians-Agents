@@ -358,6 +358,55 @@ message CallMCPToolReply {
   int64 elapsed_ms = 4 [json_name = "elapsed_ms"];
 }
 
+// ToolApproval 高危工具调用的人工审批单。
+// 状态：pending | approved | denied | expired | consumed；审批令牌一次性且绑定参数指纹。
+message ToolApproval {
+  string id = 1 [json_name = "id"];
+  uint64 tool_id = 2 [json_name = "tool_id"];
+  // 工具唯一名（namespace__tool_name）
+  string tool_name = 3 [json_name = "tool_name"];
+  uint64 mcp_server_id = 4 [json_name = "mcp_server_id"];
+  // 风险等级：low | medium | high | critical
+  string risk = 5 [json_name = "risk"];
+  string user_id = 6 [json_name = "user_id"];
+  string tenant_id = 7 [json_name = "tenant_id"];
+  // 调用参数指纹（审批绑定到具体参数，改参数需重新申请）
+  string args_digest = 8 [json_name = "args_digest"];
+  // 参数摘要（截断展示）
+  string args_brief = 9 [json_name = "args_brief"];
+  string status = 10 [json_name = "status"];
+  string requested_at = 11 [json_name = "requested_at"];
+  string expires_at = 12 [json_name = "expires_at"];
+  string decided_at = 13 [json_name = "decided_at"];
+  string decided_by = 14 [json_name = "decided_by"];
+  string comment = 15 [json_name = "comment"];
+}
+
+message ListToolApprovalsRequest {
+  // pending | approved | denied | expired | consumed；空表示全部
+  string status = 1 [json_name = "status"];
+  string limit = 2 [json_name = "limit"];
+}
+
+message ListToolApprovalsReply {
+  repeated ToolApproval approvals = 1 [json_name = "approvals"];
+  int32 total = 2 [json_name = "total"];
+}
+
+message GetToolApprovalRequest {
+  string id = 1 [(google.api.field_behavior) = REQUIRED, json_name = "id"];
+}
+
+message ApproveToolApprovalRequest {
+  string id = 1 [(google.api.field_behavior) = REQUIRED, json_name = "id"];
+  string comment = 2 [json_name = "comment"];
+}
+
+message DenyToolApprovalRequest {
+  string id = 1 [(google.api.field_behavior) = REQUIRED, json_name = "id"];
+  string comment = 2 [json_name = "comment"];
+}
+
 // MCPService MCP 服务与工具管理面。
 service MCPService {
   // GetMCPStats 规模统计。
@@ -526,6 +575,36 @@ service MCPService {
   rpc PreviewMCPProxySpec(PreviewMCPProxySpecRequest) returns (PreviewMCPProxySpecReply) {
     option (google.api.http) = {
       post: "/api/mcp/proxies/preview"
+      body: "*"
+    };
+  }
+
+  // ListToolApprovals 待审批 / 已处理审批单列表（管理面）。
+  rpc ListToolApprovals(ListToolApprovalsRequest) returns (ListToolApprovalsReply) {
+    option (google.api.http) = {
+      get: "/api/mcp/tool-approvals"
+    };
+  }
+
+  // GetToolApproval 审批单详情。
+  rpc GetToolApproval(GetToolApprovalRequest) returns (ToolApproval) {
+    option (google.api.http) = {
+      get: "/api/mcp/tool-approvals/{id}"
+    };
+  }
+
+  // ApproveToolApproval 批准审批单（批准后调用方带审批令牌重放原调用）。
+  rpc ApproveToolApproval(ApproveToolApprovalRequest) returns (ToolApproval) {
+    option (google.api.http) = {
+      post: "/api/mcp/tool-approvals/{id}/approve"
+      body: "*"
+    };
+  }
+
+  // DenyToolApproval 驳回审批单。
+  rpc DenyToolApproval(DenyToolApprovalRequest) returns (ToolApproval) {
+    option (google.api.http) = {
+      post: "/api/mcp/tool-approvals/{id}/deny"
       body: "*"
     };
   }

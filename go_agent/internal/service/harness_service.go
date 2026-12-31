@@ -7,7 +7,6 @@ package service
 
 import (
 	"context"
-	"time"
 
 	v1 "go_agent/api/harness/v1"
 	"go_agent/internal/biz/harness"
@@ -184,8 +183,8 @@ func toEvalSet(s *harness.Set) *v1.EvalSet {
 		Tags:        s.Tags,
 		Enabled:     s.Enabled,
 		CaseCount:   int32(s.CaseCount),
-		CreatedAt:   formatTimeVal(s.CreatedAt),
-		UpdatedAt:   formatTimeVal(s.UpdatedAt),
+		CreatedAt:   formatTime(s.CreatedAt),
+		UpdatedAt:   formatTime(s.UpdatedAt),
 	}
 }
 
@@ -204,8 +203,8 @@ func toEvalCase(c *harness.Case) *v1.EvalCase {
 		Checks:    checks,
 		Tags:      c.Tags,
 		Enabled:   c.Enabled,
-		CreatedAt: formatTimeVal(c.CreatedAt),
-		UpdatedAt: formatTimeVal(c.UpdatedAt),
+		CreatedAt: formatTime(c.CreatedAt),
+		UpdatedAt: formatTime(c.UpdatedAt),
 	}
 }
 
@@ -232,8 +231,8 @@ func toEvalRun(r *harness.Run) *v1.EvalRun {
 		PromptKey:     r.Config.PromptKey,
 		PromptVersion: int32(r.Config.PromptVersion),
 		Error:         r.Error,
-		CreatedAt:     formatTimeVal(r.CreatedAt),
-		FinishedAt:    formatTimeVal(r.FinishedAt),
+		CreatedAt:     formatTime(r.CreatedAt),
+		FinishedAt:    formatTime(r.FinishedAt),
 	}
 }
 
@@ -257,14 +256,6 @@ func toRunItem(it *harness.RunItem) *v1.RunItem {
 		PromptTokens:     it.PromptTokens,
 		CompletionTokens: it.CompletionTokens,
 		Error:            it.Error,
-		CreatedAt:        formatTimeVal(it.CreatedAt),
+		CreatedAt:        formatTime(it.CreatedAt),
 	}
-}
-
-// formatTimeVal 时间转字符串（零值返回空串，避免 "0001-01-01 00:00:00" 出现在前端）
-func formatTimeVal(t time.Time) string {
-	if t.IsZero() {
-		return ""
-	}
-	return t.Format(timeLayout)
 }

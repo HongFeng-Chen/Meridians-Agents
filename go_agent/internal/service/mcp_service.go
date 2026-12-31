@@ -7,10 +7,7 @@ package service
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"strings"
-	"time"
 
 	v1 "go_agent/api/mcp/v1"
 	"go_agent/internal/biz/audit"
@@ -98,16 +95,7 @@ func (s *MCPService) CreateMCPServer(ctx context.Context, req *v1.CreateMCPServe
 		return nil, mapMCPErr(err)
 	}
 	// 代理模式：创建即尝试解析文档并同步工具（失败不阻塞创建，状态里能看到原因）
-	if sv.Transport == mcp.TransportProxy {
-		if _, serr := s.uc.SyncTools(ctx, sv.ID); serr != nil {
-			if latest, gerr := s.uc.GetServer(ctx, sv.ID); gerr == nil {
-				return toMCPServer(latest, true), nil
-			}
-		} else if latest, gerr := s.uc.GetServer(ctx, sv.ID); gerr == nil {
-			return toMCPServer(latest, true), nil
-		}
-	}
-	return toMCPServer(sv, true), nil
+	return toMCPServer(s.syncProxyTools(ctx, sv), true), nil
 }
 
 // UpdateMCPServer 更新服务。
@@ -135,14 +123,20 @@ func (s *MCPService) UpdateMCPServer(ctx context.Context, req *v1.UpdateMCPServe
 		return nil, mapMCPErr(err)
 	}
 	// 代理模式：配置变更后重新解析（旧的 route 映射可能已失效）
-	if sv.Transport == mcp.TransportProxy {
-		if _, serr := s.uc.SyncTools(ctx, sv.ID); serr == nil {
-			if latest, gerr := s.uc.GetServer(ctx, sv.ID); gerr == nil {
-				return toMCPServer(latest, true), nil
-			}
-		}
+	return toMCPServer(s.syncProxyTools(ctx, sv), true), nil
+}
+
+// syncProxyTools 代理模式：配置落库后重新解析接口文档并刷新工具清单。
+// 解析失败不阻塞保存——错误会记进服务状态，重新读取后一并返回给前端。
+func (s *MCPService) syncProxyTools(ctx context.Context, sv *mcp.Server) *mcp.Server {
+	if sv.Transport != mcp.TransportProxy {
+		return sv
 	}
-	return toMCPServer(sv, true), nil
+	_, _ = s.uc.SyncTools(ctx, sv.ID)
+	if latest, err := s.uc.GetServer(ctx, sv.ID); err == nil {
+		return latest
+	}
+	return sv
 }
 
 // GetMCPServer 服务详情（含工具）。
@@ -353,29 +347,20 @@ func (s *MCPService) SearchMCPTools(ctx context.Context, req *v1.SearchMCPToolsR
 }
 
 // CallMCPTool 按 id 调用工具。
+func (s *MCPService) CallMCPTool(ctx context.Context, req *v1.CallMCPToolRequest) (*v1.CallMCPToolReply, error) {
+	return s.callTool(ctx, req)
+}
+
+// CallMCPToolByName 按唯一名调用工具。
+func (s *MCPService) CallMCPToolByName(ctx context.Context, req *v1.CallMCPToolRequest) (*v1.CallMCPToolReply, error) {
+	return s.callTool(ctx, req)
+}
+
+// callTool 两种调用入口共用的执行路径：解析参数 → 风险闸门 → 调用 → 审计。
 //
 // 调用前过风险闸门（见 tool_approval_service.go）：只读工具直接放行，
 // 写操作与高危工具需要一次性审批令牌，避免「调试接口」成为绕过审批的后门。
-func (s *MCPService) CallMCPTool(ctx context.Context, req *v1.CallMCPToolRequest) (*v1.CallMCPToolReply, error) {
-	args, err := parseCallArgs(req.GetArguments())
-	if err != nil {
-		return nil, err
-	}
-	t, err := s.guardToolCall(ctx, req.GetId(), req.GetUniqueName(), args)
-	if err != nil {
-		return nil, err
-	}
-	res, err := s.uc.CallTool(ctx, req.GetId(), req.GetUniqueName(), args)
-	if err != nil {
-		auditToolCall(ctx, *t, mcp.ClassifyToolRisk(*t), audit.ResultError, "", err.Error())
-		return nil, mapMCPErr(err)
-	}
-	auditToolCall(ctx, *t, mcp.ClassifyToolRisk(*t), audit.ResultAllowed, "", "")
-	return toCallReply(res), nil
-}
-
-// CallMCPToolByName 按唯一名调用工具（闸门同上）。
-func (s *MCPService) CallMCPToolByName(ctx context.Context, req *v1.CallMCPToolRequest) (*v1.CallMCPToolReply, error) {
+func (s *MCPService) callTool(ctx context.Context, req *v1.CallMCPToolRequest) (*v1.CallMCPToolReply, error) {
 	args, err := parseCallArgs(req.GetArguments())
 	if err != nil {
 		return nil, err
@@ -422,167 +407,4 @@ func (s *MCPService) PreviewMCPProxySpec(ctx context.Context, req *v1.PreviewMCP
 		})
 	}
 	return out, nil
-}
-
-// —— 转换 ——
-
-func serverInput(name, namespace, transport, desc, endpoint string, headers map[string]string,
-	command string, args []string, env map[string]string, health int64, enabled, proxyConfig string) (mcp.ServerInput, error) {
-	in := mcp.ServerInput{
-		Name:                name,
-		Namespace:           namespace,
-		Transport:           transport,
-		Description:         desc,
-		Endpoint:            endpoint,
-		Headers:             headers,
-		Command:             command,
-		Args:                args,
-		Env:                 env,
-		HealthCheckInterval: health,
-		Enabled:             parseBoolFilter(enabled),
-		ProxyConfig:         proxyConfig,
-	}
-	return in, nil
-}
-
-func toMCPServer(s *mcp.Server, withTools bool) *v1.MCPServer {
-	out := &v1.MCPServer{
-		Id:          s.ID,
-		Name:        s.Name,
-		Namespace:   s.EffectiveNamespace(),
-		Transport:   s.Transport,
-		Enabled:     s.Enabled,
-		Description: s.Description,
-		Endpoint:    s.Endpoint,
-		// 凭证不回显（P1-03）：headers / env 只给键名 + 掩码，代理配置按 JSON 结构打码。
-		// 写接口收到掩码值会还原成旧值，所以「表单原样提交」不会抹掉凭证。
-		Headers:             mcp.MaskHeaders(s.Headers),
-		Command:             s.Command,
-		Args:                s.Args,
-		Env:                 mcp.MaskHeaders(s.Env),
-		HealthCheckInterval: s.HealthCheckInterval,
-		ProxyConfig:         mcp.MaskProxyConfig(s.ProxyConfig),
-		HasCredentials:      mcp.ServerHasCredentials(s),
-		OwnerId:             s.OwnerID,
-		TenantId:            s.TenantID,
-		ToolCount:           int32(s.ToolCount),
-		Status:              toMCPStatus(s.Status),
-		CreatedAt:           formatTS(s.CreatedAt),
-		UpdatedAt:           formatTS(s.UpdatedAt),
-	}
-	if withTools {
-		out.Tools = make([]*v1.MCPTool, 0, len(s.Tools))
-		for i := range s.Tools {
-			out.Tools = append(out.Tools, toMCPTool(&s.Tools[i]))
-		}
-	}
-	if out.ToolCount == 0 && len(s.Tools) > 0 {
-		out.ToolCount = int32(len(s.Tools))
-	}
-	return out
-}
-
-func toMCPTool(t *mcp.Tool) *v1.MCPTool {
-	return &v1.MCPTool{
-		Id:            t.ID,
-		McpServerId:   t.ServerID,
-		McpServerName: t.ServerName,
-		Namespace:     t.Namespace,
-		ToolName:      t.ToolName,
-		UniqueName:    t.UniqueName,
-		DisplayName:   t.DisplayName,
-		Description:   t.Description,
-		InputSchema:   t.InputSchema,
-		OutputSchema:  t.OutputSchema,
-		Examples:      t.Examples,
-		Tags:          t.Tags,
-		Enabled:       t.Enabled,
-		Vectorized:    t.Vectorized,
-		Version:         t.Version,
-		Route:           t.Route,
-		Idempotent:      t.Idempotent,
-		RequireApproval: t.RequireApproval,
-		Approvers:       t.Approvers,
-		CreatedAt:       formatTS(t.CreatedAt),
-		UpdatedAt:       formatTS(t.UpdatedAt),
-	}
-}
-
-func toMCPStatus(st mcp.Status) *v1.MCPStatus {
-	return &v1.MCPStatus{
-		McpServerId:     st.ServerID,
-		ServerName:      st.ServerName,
-		Running:         st.Running,
-		LastPingAt:      formatTS(st.LastPingAt),
-		LastSyncAt:      formatTS(st.LastSyncAt),
-		ToolCount:       int32(st.ToolCount),
-		ErrorMsg:        st.ErrorMsg,
-		HttpClient:      st.HTTPClient,
-		ProtocolVersion: st.ProtocolVersion,
-		ServerVersion:   st.ServerVersion,
-	}
-}
-
-func toSyncResult(r mcp.SyncResult) *v1.SyncResult {
-	return &v1.SyncResult{
-		McpServerId:   r.ServerID,
-		McpServerName: r.ServerName,
-		Fetched:       int32(r.Fetched),
-		Added:         int32(r.Added),
-		Updated:       int32(r.Updated),
-		Removed:       int32(r.Removed),
-		Vectorized:    int32(r.Vectorized),
-		Warning:       r.Warning,
-	}
-}
-
-func toCallReply(r *mcp.CallResult) *v1.CallMCPToolReply {
-	out := &v1.CallMCPToolReply{
-		IsError:    r.IsError,
-		Structured: r.Structured,
-		ElapsedMs:  r.ElapsedMs,
-		Content:    make([]*v1.MCPContent, 0, len(r.Content)),
-	}
-	for _, c := range r.Content {
-		out.Content = append(out.Content, &v1.MCPContent{Type: c.Type, Text: c.Text, Data: c.Data})
-	}
-	return out
-}
-
-// parseCallArgs 工具参数：空串视为无参，非法 JSON 直接 400
-func parseCallArgs(raw string) (map[string]any, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return map[string]any{}, nil
-	}
-	var args map[string]any
-	if err := json.Unmarshal([]byte(raw), &args); err != nil {
-		return nil, badRequest(fmt.Sprintf("arguments 不是合法的 JSON 对象: %v", err))
-	}
-	if args == nil {
-		args = map[string]any{}
-	}
-	return args, nil
-}
-
-// parseBoolFilter "1/true/0/false/空"
-func parseBoolFilter(s string) *bool {
-	switch strings.ToLower(strings.TrimSpace(s)) {
-	case "1", "true", "yes":
-		v := true
-		return &v
-	case "0", "false", "no":
-		v := false
-		return &v
-	default:
-		return nil
-	}
-}
-
-// formatTS 零值时间输出空串，避免前端显示 0001-01-01
-func formatTS(t time.Time) string {
-	if t.IsZero() {
-		return ""
-	}
-	return t.Format(time.RFC3339)
 }

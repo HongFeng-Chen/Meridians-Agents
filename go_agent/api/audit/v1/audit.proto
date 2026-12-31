@@ -1,0 +1,61 @@
+// Package audit.v1 定义审计事件查询域的对外契约。
+//
+// 对应 internal/biz/audit：异步批量落库的「谁对什么做了什么、结果如何」记录。
+// 查询是全平台视角，需要 audit:read 权限（审计员 / 平台管理员）。
+syntax = "proto3";
+
+package audit.v1;
+
+import "google/api/annotations.proto";
+
+option go_package = "go_agent/api/audit/v1;v1";
+
+// AuditEvent 一条审计事件（落库记录原样返回）。
+message AuditEvent {
+  uint64 id = 1 [json_name = "id"];
+  string ts = 2 [json_name = "ts"];
+  string action = 3 [json_name = "action"];
+  // allowed | denied | error
+  string result = 4 [json_name = "result"];
+  string resource = 5 [json_name = "resource"];
+  string resource_id = 6 [json_name = "resource_id"];
+  string risk = 7 [json_name = "risk"];
+  string user_id = 8 [json_name = "user_id"];
+  string tenant_id = 9 [json_name = "tenant_id"];
+  string auth_type = 10 [json_name = "auth_type"];
+  bool admin = 11 [json_name = "admin"];
+  bool local = 12 [json_name = "local"];
+  string ip = 13 [json_name = "ip"];
+  // 附加信息（JSON 文本）
+  string detail = 14 [json_name = "detail"];
+  string trace_id = 15 [json_name = "trace_id"];
+  int64 latency_ms = 16 [json_name = "latency_ms"];
+}
+
+message ListAuditsRequest {
+  string action = 1 [json_name = "action"];
+  string result = 2 [json_name = "result"];
+  string resource = 3 [json_name = "resource"];
+  // 用户名（对应记录里的 user_id）
+  string user = 4 [json_name = "user"];
+  // RFC3339 或相对时间（24h / 7d）
+  string since = 5 [json_name = "since"];
+  // RFC3339 或相对时间（24h / 7d）
+  string until = 6 [json_name = "until"];
+  string limit = 7 [json_name = "limit"];
+}
+
+message ListAuditsReply {
+  repeated AuditEvent events = 1 [json_name = "events"];
+  int32 total = 2 [json_name = "total"];
+}
+
+// AuditService 审计日志查询。
+service AuditService {
+  // ListAudits 按动作 / 结果 / 资源 / 用户 / 时间范围查询审计事件。
+  rpc ListAudits(ListAuditsRequest) returns (ListAuditsReply) {
+    option (google.api.http) = {
+      get: "/api/admin/audits"
+    };
+  }
+}

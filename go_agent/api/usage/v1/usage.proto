@@ -1,0 +1,81 @@
+// Package usage.v1 定义 V2 成本中心域（用量记录与聚合查询）的对外契约。
+//
+// 对应 internal/biz/usage：租户永远由调用方身份决定，不接受请求体里的跨租户记账；
+// 聚合维度 group_by 支持 agent / task / model / kind / day / ref 等。
+//
+// 路由前缀保留 /api/v2；字段全部显式 json_name 为 snake_case，时间统一 RFC3339 字符串。
+syntax = "proto3";
+
+package usage.v1;
+
+import "google/api/annotations.proto";
+
+option go_package = "go_agent/api/usage/v1;v1";
+
+// UsageRecord 一条用量记录（追加式）。
+message UsageRecord {
+  uint64 id = 1 [json_name = "id"];
+  string tenant_id = 2 [json_name = "tenant_id"];
+  string subject_id = 3 [json_name = "subject_id"];
+  string agent_id = 4 [json_name = "agent_id"];
+  string task_id = 5 [json_name = "task_id"];
+  string ref_kind = 6 [json_name = "ref_kind"];
+  string ref_id = 7 [json_name = "ref_id"];
+  string provider = 8 [json_name = "provider"];
+  string model = 9 [json_name = "model"];
+  // llm | embedding | rerank | mcp | skill | worker
+  string kind = 10 [json_name = "kind"];
+  int64 input_tokens = 11 [json_name = "input_tokens"];
+  int64 output_tokens = 12 [json_name = "output_tokens"];
+  int64 total_tokens = 13 [json_name = "total_tokens"];
+  // 估算成本（整数微单位：1 元 = 1_000_000 微元）
+  int64 cost_micros = 14 [json_name = "cost_micros"];
+  string currency = 15 [json_name = "currency"];
+  string price_version = 16 [json_name = "price_version"];
+  string created_at = 17 [json_name = "created_at"];
+}
+
+message UsageSummaryRequest {
+  string agent_id = 1 [json_name = "agent_id"];
+  string subject_id = 2 [json_name = "subject_id"];
+  string task_id = 3 [json_name = "task_id"];
+  string ref_kind = 4 [json_name = "ref_kind"];
+  string ref_id = 5 [json_name = "ref_id"];
+  string group_by = 6 [json_name = "group_by"];
+  string kind = 7 [json_name = "kind"];
+  string since = 8 [json_name = "since"];
+  string until = 9 [json_name = "until"];
+}
+
+// UsageBucket 聚合桶。
+message UsageBucket {
+  string key = 1 [json_name = "key"];
+  int64 input_tokens = 2 [json_name = "input_tokens"];
+  int64 output_tokens = 3 [json_name = "output_tokens"];
+  int64 total_tokens = 4 [json_name = "total_tokens"];
+  int64 cost_micros = 5 [json_name = "cost_micros"];
+  int64 calls = 6 [json_name = "calls"];
+}
+
+message UsageSummaryReply {
+  repeated UsageBucket buckets = 1 [json_name = "buckets"];
+  int32 total = 2 [json_name = "total"];
+}
+
+// UsageService 成本中心。
+service UsageService {
+  // RecordUsage 记录一次用量（worker / 网关 / 业务侧调用）。
+  rpc RecordUsage(UsageRecord) returns (UsageRecord) {
+    option (google.api.http) = {
+      post: "/api/v2/usage/records"
+      body: "*"
+    };
+  }
+
+  // SummaryUsage 用量聚合查询。
+  rpc SummaryUsage(UsageSummaryRequest) returns (UsageSummaryReply) {
+    option (google.api.http) = {
+      get: "/api/v2/usage/summary"
+    };
+  }
+}

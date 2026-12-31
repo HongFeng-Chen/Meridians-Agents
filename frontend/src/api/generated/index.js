@@ -9,6 +9,18 @@
 
 import { call } from '../http.js';
 
+/* ---------- 审计日志 ---------- */
+
+/**
+ * ListAudits 按动作 / 结果 / 资源 / 用户 / 时间范围查询审计事件。
+ *
+ * GET /api/admin/audits
+ *   query 参数：action, result, resource, user, since, until, limit
+ * @returns {Promise<ListAuditsReply>}
+ */
+export const listAudits = (input = {}, options) =>
+  call('AuditService_ListAudits', input, options);
+
 /* ---------- RAG / GraphRAG ---------- */
 
 /**
@@ -140,6 +152,36 @@ export const query = (input = {}, options) =>
  */
 export const uploadAndIngest = (input = {}, options) =>
   call('RagService_UploadAndIngest', input, options);
+
+/**
+ * IngestWithProgress 文本入库（V2）：多带 progress_id，入库期间由前端轮询进度。
+ *
+ * POST /api/v2/ingest
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<IngestResult>}
+ */
+export const ingestWithProgress = (input = {}, options) =>
+  call('RagService_IngestWithProgress', input, options);
+
+/**
+ * GetIngestProgress 查询入库执行进度（V2 前端步骤条轮询）。
+ *
+ * GET /api/v2/ingest-progress
+ *   query 参数：id
+ * @returns {Promise<IngestProgressReply>}
+ */
+export const getIngestProgress = (input = {}, options) =>
+  call('RagService_GetIngestProgress', input, options);
+
+/**
+ * IngestUrlWithProgress 在线 URL 导入（V2）：多带 progress_id。
+ *
+ * POST /api/v2/ingest-url
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<IngestResult>}
+ */
+export const ingestUrlWithProgress = (input = {}, options) =>
+  call('RagService_IngestUrlWithProgress', input, options);
 
 /* ---------- 系统管理（租户 / 成员） ---------- */
 
@@ -523,6 +565,15 @@ export const login = (input = {}, options) =>
  */
 export const me = (input = {}, options) =>
   call('AuthService_Me', input, options);
+
+/**
+ * GetIdentity V2 当前身份（外部身份归一化后的 Principal 全量视图）。
+ *
+ * GET /api/v2/me
+ * @returns {Promise<IdentityReply>}
+ */
+export const getIdentity = (input = {}, options) =>
+  call('AuthService_GetIdentity', input, options);
 
 /* ---------- 会话 ---------- */
 
@@ -1199,6 +1250,48 @@ export const toggleMCPServer = (input = {}, options) =>
  */
 export const getMCPStats = (input = {}, options) =>
   call('MCPService_GetMCPStats', input, options);
+
+/**
+ * ListToolApprovals 待审批 / 已处理审批单列表（管理面）。
+ *
+ * GET /api/mcp/tool-approvals
+ *   query 参数：status, limit
+ * @returns {Promise<ListToolApprovalsReply>}
+ */
+export const listToolApprovals = (input = {}, options) =>
+  call('MCPService_ListToolApprovals', input, options);
+
+/**
+ * GetToolApproval 审批单详情。
+ *
+ * GET /api/mcp/tool-approvals/{id}
+ * @param {Object} input 路径参数：id
+ * @returns {Promise<ToolApproval>}
+ */
+export const getToolApproval = (input = {}, options) =>
+  call('MCPService_GetToolApproval', input, options);
+
+/**
+ * ApproveToolApproval 批准审批单（批准后调用方带审批令牌重放原调用）。
+ *
+ * POST /api/mcp/tool-approvals/{id}/approve
+ * @param {ApproveToolApprovalRequest} input 路径参数：id
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<ToolApproval>}
+ */
+export const approveToolApproval = (input = {}, options) =>
+  call('MCPService_ApproveToolApproval', input, options);
+
+/**
+ * DenyToolApproval 驳回审批单。
+ *
+ * POST /api/mcp/tool-approvals/{id}/deny
+ * @param {DenyToolApprovalRequest} input 路径参数：id
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<ToolApproval>}
+ */
+export const denyToolApproval = (input = {}, options) =>
+  call('MCPService_DenyToolApproval', input, options);
 
 /**
  * ListMCPTools 工具列表。
@@ -1955,7 +2048,433 @@ export const heartbeatSkillInstance = (input = {}, options) =>
 export const useSkill = (input = {}, options) =>
   call('SkillService_UseSkill', input, options);
 
+/* ---------- 统一资源与授权 ---------- */
+
+/**
+ * ListAgentShares Agent 可使用人员列表。
+ *
+ * GET /api/v2/agents/shares
+ *   query 参数：agent_key
+ * @returns {Promise<ShareUsersReply>}
+ */
+export const listAgentShares = (input = {}, options) =>
+  call('ResourceService_ListAgentShares', input, options);
+
+/**
+ * GrantAgentShare 共享 Agent 给同租户用户（read + execute）。
+ *
+ * POST /api/v2/agents/shares
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<OkReply>}
+ */
+export const grantAgentShare = (input = {}, options) =>
+  call('ResourceService_GrantAgentShare', input, options);
+
+/**
+ * RevokeAgentShare 撤销 Agent 共享。
+ *
+ * DELETE /api/v2/agents/shares
+ *   query 参数：agent_key, username
+ * @returns {Promise<DeletedReply>}
+ */
+export const revokeAgentShare = (input = {}, options) =>
+  call('ResourceService_RevokeAgentShare', input, options);
+
+/**
+ * ListMCPShares MCP 服务可使用人员列表。
+ *
+ * GET /api/v2/mcp/shares
+ *   query 参数：server_name
+ * @returns {Promise<ShareUsersReply>}
+ */
+export const listMCPShares = (input = {}, options) =>
+  call('ResourceService_ListMCPShares', input, options);
+
+/**
+ * GrantMCPShare 共享 MCP 服务给同租户用户（read + execute）。
+ *
+ * POST /api/v2/mcp/shares
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<OkReply>}
+ */
+export const grantMCPShare = (input = {}, options) =>
+  call('ResourceService_GrantMCPShare', input, options);
+
+/**
+ * RevokeMCPShare 撤销 MCP 服务共享。
+ *
+ * DELETE /api/v2/mcp/shares
+ *   query 参数：server_name, username
+ * @returns {Promise<DeletedReply>}
+ */
+export const revokeMCPShare = (input = {}, options) =>
+  call('ResourceService_RevokeMCPShare', input, options);
+
+/**
+ * ListResources 可见资源列表（space_id / type / owner 过滤）。
+ *
+ * GET /api/v2/resources
+ *   query 参数：space_id, type, owner
+ * @returns {Promise<ResourceListReply>}
+ */
+export const listResources = (input = {}, options) =>
+  call('ResourceService_ListResources', input, options);
+
+/**
+ * CreateResource 登记资源元数据。
+ *
+ * POST /api/v2/resources
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<Resource>}
+ */
+export const createResource = (input = {}, options) =>
+  call('ResourceService_CreateResource', input, options);
+
+/**
+ * UpdateResource 更新元数据并追加版本快照。
+ *
+ * PATCH /api/v2/resources
+ *   query 参数：resource_id
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<Resource>}
+ */
+export const updateResource = (input = {}, options) =>
+  call('ResourceService_UpdateResource', input, options);
+
+/**
+ * DeleteResource 删除资源（仅归属人或 manage_permission）。
+ *
+ * DELETE /api/v2/resources
+ *   query 参数：resource_id
+ * @returns {Promise<DeletedReply>}
+ */
+export const deleteResource = (input = {}, options) =>
+  call('ResourceService_DeleteResource', input, options);
+
+/**
+ * CheckResource 资源授权判定。
+ *
+ * POST /api/v2/resources/check
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<CheckResourceReply>}
+ */
+export const checkResource = (input = {}, options) =>
+  call('ResourceService_CheckResource', input, options);
+
+/**
+ * GetResource 资源详情（需要 read 权限）。
+ *
+ * GET /api/v2/resources/detail
+ *   query 参数：resource_id
+ * @returns {Promise<Resource>}
+ */
+export const getResource = (input = {}, options) =>
+  call('ResourceService_GetResource', input, options);
+
+/**
+ * ListResourceGrants 显式授权清单（需要 manage_permission）。
+ *
+ * GET /api/v2/resources/grants
+ *   query 参数：resource_id
+ * @returns {Promise<ResourceGrantsReply>}
+ */
+export const listResourceGrants = (input = {}, options) =>
+  call('ResourceService_ListResourceGrants', input, options);
+
+/**
+ * GrantResource 显式授权。
+ *
+ * POST /api/v2/resources/grants
+ *   query 参数：resource_id
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<OkReply>}
+ */
+export const grantResource = (input = {}, options) =>
+  call('ResourceService_GrantResource', input, options);
+
+/**
+ * RevokeResource 撤销显式授权。
+ *
+ * DELETE /api/v2/resources/grants
+ *   query 参数：resource_id, principal_type, principal_id, action
+ * @returns {Promise<DeletedReply>}
+ */
+export const revokeResource = (input = {}, options) =>
+  call('ResourceService_RevokeResource', input, options);
+
+/**
+ * ListResourceVersions 版本历史。
+ *
+ * GET /api/v2/resources/versions
+ *   query 参数：resource_id
+ * @returns {Promise<ResourceVersionsReply>}
+ */
+export const listResourceVersions = (input = {}, options) =>
+  call('ResourceService_ListResourceVersions', input, options);
+
+/**
+ * ListSkillShares 技能可使用人员列表。
+ *
+ * GET /api/v2/skills/shares
+ *   query 参数：skill_name
+ * @returns {Promise<ShareUsersReply>}
+ */
+export const listSkillShares = (input = {}, options) =>
+  call('ResourceService_ListSkillShares', input, options);
+
+/**
+ * GrantSkillShare 共享技能给同租户用户（read + execute）。
+ *
+ * POST /api/v2/skills/shares
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<OkReply>}
+ */
+export const grantSkillShare = (input = {}, options) =>
+  call('ResourceService_GrantSkillShare', input, options);
+
+/**
+ * RevokeSkillShare 撤销技能共享。
+ *
+ * DELETE /api/v2/skills/shares
+ *   query 参数：skill_name, username
+ * @returns {Promise<DeletedReply>}
+ */
+export const revokeSkillShare = (input = {}, options) =>
+  call('ResourceService_RevokeSkillShare', input, options);
+
+/* ---------- 执行链路运维 ---------- */
+
+/**
+ * ListAgentSnapshots Agent 配置快照列表。
+ *
+ * GET /api/v2/agents/snapshots
+ *   query 参数：agent_id, limit
+ * @returns {Promise<AgentSnapshotsReply>}
+ */
+export const listAgentSnapshots = (input = {}, options) =>
+  call('OpsService_ListAgentSnapshots', input, options);
+
+/**
+ * PublishAgentSnapshot 为指定 Agent 生成并发布新快照。
+ *
+ * POST /api/v2/agents/snapshots
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<AgentSnapshot>}
+ */
+export const publishAgentSnapshot = (input = {}, options) =>
+  call('OpsService_PublishAgentSnapshot', input, options);
+
+/**
+ * ListDeadLetters 重试次数用尽仍失败的任务。
+ *
+ * GET /api/v2/tasks/dead-letters
+ *   query 参数：limit
+ * @returns {Promise<DeadLettersReply>}
+ */
+export const listDeadLetters = (input = {}, options) =>
+  call('OpsService_ListDeadLetters', input, options);
+
+/**
+ * GetTaskDetail 任务执行视图（snapshot_id / delegated_caps / trace_id）。
+ *
+ * GET /api/v2/tasks/detail
+ *   query 参数：id
+ * @returns {Promise<TaskDetailReply>}
+ */
+export const getTaskDetail = (input = {}, options) =>
+  call('OpsService_GetTaskDetail', input, options);
+
+/**
+ * ListLeases 运行中任务的租约视图（排查「卡在 running」）。
+ *
+ * GET /api/v2/tasks/leases
+ *   query 参数：limit
+ * @returns {Promise<TaskLeasesReply>}
+ */
+export const listLeases = (input = {}, options) =>
+  call('OpsService_ListLeases', input, options);
+
+/**
+ * ListWorkers 执行体列表（在线 / 容量 / 心跳）。
+ *
+ * GET /api/v2/workers
+ * @returns {Promise<WorkersReply>}
+ */
+export const listWorkers = (input = {}, options) =>
+  call('OpsService_ListWorkers', input, options);
+
+/* ---------- 知识空间 ---------- */
+
+/**
+ * ListSpaces 全部可见空间（含保留空间与自定义空间）。
+ *
+ * GET /api/v2/spaces
+ * @returns {Promise<SpaceListReply>}
+ */
+export const listSpaces = (input = {}, options) =>
+  call('SpaceService_ListSpaces', input, options);
+
+/**
+ * CreateSpace 创建空间。
+ *
+ * POST /api/v2/spaces
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<Space>}
+ */
+export const createSpace = (input = {}, options) =>
+  call('SpaceService_CreateSpace', input, options);
+
+/**
+ * UpdateSpace 更新空间元数据或移动子树。
+ *
+ * PATCH /api/v2/spaces
+ *   query 参数：space_id
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<Space>}
+ */
+export const updateSpace = (input = {}, options) =>
+  call('SpaceService_UpdateSpace', input, options);
+
+/**
+ * DeleteSpace 删除空间。
+ *
+ * DELETE /api/v2/spaces
+ *   query 参数：space_id
+ * @returns {Promise<DeletedReply>}
+ */
+export const deleteSpace = (input = {}, options) =>
+  call('SpaceService_DeleteSpace', input, options);
+
+/**
+ * ListSpaceChildren 子空间列表。
+ *
+ * GET /api/v2/spaces/children
+ *   query 参数：space_id
+ * @returns {Promise<SpaceListReply>}
+ */
+export const listSpaceChildren = (input = {}, options) =>
+  call('SpaceService_ListSpaceChildren', input, options);
+
+/**
+ * GetSpace 空间详情。
+ *
+ * GET /api/v2/spaces/detail
+ *   query 参数：space_id
+ * @returns {Promise<Space>}
+ */
+export const getSpace = (input = {}, options) =>
+  call('SpaceService_GetSpace', input, options);
+
+/**
+ * MoveDoc 把文档移动到目标空间（文档可写 + 目标空间可管理）。
+ *
+ * PATCH /api/v2/spaces/documents
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<Document>}
+ */
+export const moveDoc = (input = {}, options) =>
+  call('SpaceService_MoveDoc', input, options);
+
+/**
+ * SyncDocIndex 补建文档缺失的索引（仅向量 → 补图谱；仅图谱 → 补向量）。
+ *
+ * POST /api/v2/spaces/documents/sync-index
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<IngestResult>}
+ */
+export const syncDocIndex = (input = {}, options) =>
+  call('SpaceService_SyncDocIndex', input, options);
+
+/**
+ * ReorderSpaces 兄弟空间重排（ordered_ids 顺序即展示顺序）。
+ *
+ * PATCH /api/v2/spaces/reorder
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<ReorderSpacesReply>}
+ */
+export const reorderSpaces = (input = {}, options) =>
+  call('SpaceService_ReorderSpaces', input, options);
+
+/**
+ * ListSpaceShares 空间显式授权清单。
+ *
+ * GET /api/v2/spaces/shares
+ *   query 参数：space_id
+ * @returns {Promise<SpaceSharesReply>}
+ */
+export const listSpaceShares = (input = {}, options) =>
+  call('SpaceService_ListSpaceShares', input, options);
+
+/**
+ * GrantSpaceShare 授予空间权限。
+ *
+ * POST /api/v2/spaces/shares
+ *   query 参数：space_id
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<OkReply>}
+ */
+export const grantSpaceShare = (input = {}, options) =>
+  call('SpaceService_GrantSpaceShare', input, options);
+
+/**
+ * RevokeSpaceShare 撤销空间授权。
+ *
+ * DELETE /api/v2/spaces/shares
+ *   query 参数：share_id
+ * @returns {Promise<DeletedReply>}
+ */
+export const revokeSpaceShare = (input = {}, options) =>
+  call('SpaceService_RevokeSpaceShare', input, options);
+
+/* ---------- 链路追踪 ---------- */
+
+/**
+ * ListTraces 查询 trace 列表（按 task_id 过滤或浏览全局链路）。
+ *
+ * GET /api/v2/traces
+ *   query 参数：task_id, name, limit
+ * @returns {Promise<ListTracesReply>}
+ */
+export const listTraces = (input = {}, options) =>
+  call('TraceService_ListTraces', input, options);
+
+/**
+ * GetTrace 按 trace_id 精确取单条 trace。
+ *
+ * GET /api/v2/traces/detail
+ *   query 参数：trace_id
+ * @returns {Promise<Trace>}
+ */
+export const getTrace = (input = {}, options) =>
+  call('TraceService_GetTrace', input, options);
+
+/* ---------- 成本中心 ---------- */
+
+/**
+ * RecordUsage 记录一次用量（worker / 网关 / 业务侧调用）。
+ *
+ * POST /api/v2/usage/records
+ *   其余字段作为 JSON body 提交
+ * @returns {Promise<UsageRecord>}
+ */
+export const recordUsage = (input = {}, options) =>
+  call('UsageService_RecordUsage', input, options);
+
+/**
+ * SummaryUsage 用量聚合查询。
+ *
+ * GET /api/v2/usage/summary
+ *   query 参数：agent_id, subject_id, task_id, ref_kind, ref_id, group_by, kind, since, until
+ * @returns {Promise<UsageSummaryReply>}
+ */
+export const summaryUsage = (input = {}, options) =>
+  call('UsageService_SummaryUsage', input, options);
+
 /* ---------- 按服务聚合，便于整体引入 ---------- */
+
+export const audit = {
+  listAudits,
+};
 
 export const rag = {
   listDocs,
@@ -1971,6 +2490,9 @@ export const rag = {
   ingestUrl,
   query,
   uploadAndIngest,
+  ingestWithProgress,
+  getIngestProgress,
+  ingestUrlWithProgress,
 };
 
 export const admin = {
@@ -2020,6 +2542,7 @@ export const aiplatform = {
 export const auth = {
   login,
   me,
+  getIdentity,
 };
 
 export const conversation = {
@@ -2101,6 +2624,10 @@ export const mcp = {
   syncMCPServer,
   toggleMCPServer,
   getMCPStats,
+  listToolApprovals,
+  getToolApproval,
+  approveToolApproval,
+  denyToolApproval,
   listMCPTools,
   callMCPToolByName,
   searchMCPTools,
@@ -2184,6 +2711,62 @@ export const skill = {
   deleteSkillInstance,
   heartbeatSkillInstance,
   useSkill,
+};
+
+export const resource = {
+  listAgentShares,
+  grantAgentShare,
+  revokeAgentShare,
+  listMCPShares,
+  grantMCPShare,
+  revokeMCPShare,
+  listResources,
+  createResource,
+  updateResource,
+  deleteResource,
+  checkResource,
+  getResource,
+  listResourceGrants,
+  grantResource,
+  revokeResource,
+  listResourceVersions,
+  listSkillShares,
+  grantSkillShare,
+  revokeSkillShare,
+};
+
+export const ops = {
+  listAgentSnapshots,
+  publishAgentSnapshot,
+  listDeadLetters,
+  getTaskDetail,
+  listLeases,
+  listWorkers,
+};
+
+export const space = {
+  listSpaces,
+  createSpace,
+  updateSpace,
+  deleteSpace,
+  listSpaceChildren,
+  getSpace,
+  moveDoc,
+  syncDocIndex,
+  reorderSpaces,
+  listSpaceShares,
+  grantSpaceShare,
+  revokeSpaceShare,
+};
+
+export const trace = {
+  listTraces,
+  getTrace,
+};
+
+export const usage = {
+  recordUsage,
+  summaryUsage,
 };
 
 export { OPERATIONS } from './paths.js';

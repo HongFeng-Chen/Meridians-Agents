@@ -351,6 +351,15 @@ func DecideToolApproval(id, approver string, approve bool, comment string, allow
 	})
 }
 
+// GetToolApproval 按单号取审批单（读时顺手把过期未决单标记为 expired）。
+func GetToolApproval(id string) (*ToolApproval, bool) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return nil, false
+	}
+	return DefaultApprovalStore().Get(id)
+}
+
 // ListToolApprovals 审批单列表（按申请时间倒序）
 func ListToolApprovals(status, limit string) []*ToolApproval {
 	n, _ := strconv.Atoi(strings.TrimSpace(limit))

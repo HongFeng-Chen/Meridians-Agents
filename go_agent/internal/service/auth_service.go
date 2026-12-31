@@ -12,6 +12,7 @@ import (
 	authnbiz "go_agent/internal/biz/authn"
 	"go_agent/internal/pkg/authz"
 	"go_agent/internal/pkg/identity"
+	"go_agent/internal/pkg/principal"
 
 	kerrors "github.com/go-kratos/kratos/v3/errors"
 )
@@ -22,7 +23,10 @@ type AuthService struct {
 	uc *authnbiz.UseCase
 }
 
-var _ authv1.AuthServiceServer = (*AuthService)(nil)
+var (
+	_ authv1.AuthServiceHTTPServer = (*AuthService)(nil)
+	_ authv1.AuthServiceServer     = (*AuthService)(nil)
+)
 
 // NewAuthService 构建登录服务
 func NewAuthService(uc *authnbiz.UseCase) *AuthService {
@@ -66,6 +70,24 @@ func (s *AuthService) Me(ctx context.Context, _ *authv1.EmptyReply) (*authv1.MeR
 		out.Source = user.Source
 	}
 	return out, nil
+}
+
+// GetIdentity V2 当前身份：外部身份归一化后的 Principal 全量视图。
+// 只回显网关注入的身份，不接受请求体或查询参数里自报的身份。
+func (s *AuthService) GetIdentity(ctx context.Context, _ *authv1.GetIdentityRequest) (*authv1.IdentityReply, error) {
+	p := principal.From(ctx)
+	return &authv1.IdentityReply{
+		Issuer:      p.Issuer,
+		ClientId:    p.ClientID,
+		SubjectId:   p.SubjectID,
+		TenantId:    p.TenantID,
+		Roles:       p.Roles,
+		Scopes:      p.Scopes,
+		Departments: p.DepartmentIDs,
+		AuthType:    p.AuthType,
+		IdentityKey: p.IdentityKey(),
+		IsAdmin:     p.Admin,
+	}, nil
 }
 
 // loginErr 登录错误 → HTTP：统一 401，不给撞库者任何枚举信号。

@@ -447,4 +447,67 @@ service RagService {
       body: "*"
     };
   }
+
+  // IngestWithProgress 文本入库（V2）：多带 progress_id，入库期间由前端轮询进度。
+  rpc IngestWithProgress(IngestWithProgressRequest) returns (IngestResult) {
+    option (google.api.http) = {
+      post: "/api/v2/ingest"
+      body: "*"
+    };
+  }
+
+  // IngestUrlWithProgress 在线 URL 导入（V2）：多带 progress_id。
+  rpc IngestUrlWithProgress(IngestUrlWithProgressRequest) returns (IngestResult) {
+    option (google.api.http) = {
+      post: "/api/v2/ingest-url"
+      body: "*"
+    };
+  }
+
+  // GetIngestProgress 查询入库执行进度（V2 前端步骤条轮询）。
+  rpc GetIngestProgress(GetIngestProgressRequest) returns (IngestProgressReply) {
+    option (google.api.http) = {
+      get: "/api/v2/ingest-progress"
+    };
+  }
+}
+
+// IngestWithProgressRequest 文本入库（带进度 ID）。
+message IngestWithProgressRequest {
+  string doc_id = 1 [json_name = "doc_id"];
+  string source = 2 [json_name = "source"];
+  string text = 3 [json_name = "text"];
+  string mode = 4 [json_name = "mode"];
+  string scope = 5 [json_name = "scope"];
+  string space_id = 6 [json_name = "space_id"];
+  // 前端自生成的进度 ID；留空则不上报进度
+  string progress_id = 7 [json_name = "progress_id"];
+}
+
+// IngestUrlWithProgressRequest 在线 URL 导入（带进度 ID）。
+message IngestUrlWithProgressRequest {
+  string url = 1 [json_name = "url"];
+  string doc_id = 2 [json_name = "doc_id"];
+  string source = 3 [json_name = "source"];
+  string mode = 4 [json_name = "mode"];
+  string space_id = 5 [json_name = "space_id"];
+  string progress_id = 6 [json_name = "progress_id"];
+}
+
+message GetIngestProgressRequest {
+  string id = 1 [json_name = "id"];
+}
+
+// IngestProgress 入库进度（前端步骤条数据源）。
+message IngestProgress {
+  string step = 1 [json_name = "step"];
+  string detail = 2 [json_name = "detail"];
+  bool done = 3 [json_name = "done"];
+  string error = 4 [json_name = "error"];
+  string updated_at = 5 [json_name = "updated_at"];
+}
+
+message IngestProgressReply {
+  bool found = 1 [json_name = "found"];
+  IngestProgress progress = 2 [json_name = "progress"];
 }

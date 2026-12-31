@@ -452,10 +452,10 @@ export default function Agents() {
     setShareTarget(d); setSharePick(''); setShareError(''); setShares([]);
     try {
       const [us, ss] = await Promise.all([
-        admin.listUsers({ limit: 200 }).catch(() => ({ users: [] })),
+        admin.listUsers({}).catch(() => ({ items: [] })),
         v2.agentShares(d.agent_key),
       ]);
-      setShareUsers(us.users || []);
+      setShareUsers(us.items || []);
       setShares(ss.shares || []);
     } catch (e) { setShareError(String(e?.message || e)); }
   };

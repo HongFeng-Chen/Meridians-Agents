@@ -9,7 +9,7 @@ api/<domain>/v1/*.proto          ← 手写：路径、请求/响应结构、字
         ├─→ *_pb.go               ← 消息类型（Go 服务端 / 其他 Go 服务可直接引用）
         ├─→ *_grpc.pb.go          ← gRPC 桩（服务端接口 + 客户端）
         ├─→ *_http.pb.go          ← Kratos v3 HTTP 路由表 + 客户端
-        └─→ api/openapi.yaml      ← OpenAPI 3（13 个已接线 service 合并，上传接口由脚本补成 multipart）
+        └─→ api/openapi.yaml      ← OpenAPI 3（全部已接线 service 合并，上传接口由脚本补成 multipart）
                  │  node scripts/gen-sdk.mjs（make sdk）
                  └─→ frontend/src/api/generated/   ← 前端 SDK（function + JSDoc 类型）
 ```
@@ -22,34 +22,44 @@ api/<domain>/v1/*.proto          ← 手写：路径、请求/响应结构、字
   （`internal/service/contract_test.go` 把「生成代码注册的路由」与
   `api/openapi.yaml` 逐条比对）。
 - 前端不再手写 URL：`frontend/src/api.js` 只做旧签名兼容，页面统一调用
-  `rag / prompt / memory / llm / skill / mcp / agentfactory / conversation / history / aiplatform / harness / admin / auth`
-  十三个命名空间。
+  `rag / prompt / memory / llm / skill / mcp / agentfactory / conversation / history / aiplatform / harness / admin / auth / space / resource / usage / ops / audit / trace`
+  命名空间。
 
 > 例外：`/mcp/platform` 是平台内置的 **MCP 协议端点**（JSON-RPC 2.0，Streamable HTTP），不是 REST，
 > 因此**不在 proto / openapi.yaml 里**。它的工具定义在 `internal/biz/platformmcp`，协议层在
 > `internal/server/mcp.go`，详见 `internal/server/MCP网关方案.md`。
+>
+> `/api/v2/**`（身份、空间、资源授权、成本、运维、链路追踪、入库进度、工具审批、审计查询）
+> 已全部迁入 proto 契约，不再有手写 REST 路由。
 
 ## 目录
 
 | 包 | 域 | 对应业务代码 | 操作数 |
 | --- | --- | --- | --- |
-| `rag.v1` | RAG + GraphRAG + 文档管理 | `internal/biz/rag`、`biz/rag/graphrag` | 11 |
+| `rag.v1` | RAG + GraphRAG + 文档管理 + V2 入库进度 | `internal/biz/rag`、`biz/rag/graphrag` | 16 |
 | `prompt.v1` | 提示词模板与版本 + 提示词工程 + 版本评测得分 | `internal/biz/prompt` | 18 |
 | `memory.v1` | 短期/长期记忆、召回问答 | `internal/biz/memory` | 18 |
 | `llm.v1`（`LLMService`） | 大模型数据源管理、连通性测试、媒体生成（图 / 视频） | `internal/biz/llm` | 18 |
 | `llm.v1`（`LLMCallQueryService`） | 调用历史、token 用量与下钻排行 | `internal/biz/llm` | 3 |
 | `skill.v1` | 技能与技能市场 + V2 运行时（执行 / 实例 / 执行记录） | `internal/biz/skill` | 30 |
 | `harness.v1` | 评测 Harness（用例集 / 用例 / 运行 / 报告） | `internal/biz/harness` | 11 |
-| `mcp.v1` | MCP 服务与工具管理面 | `internal/biz/mcp` | 22 |
+| `mcp.v1` | MCP 服务、工具管理与高危调用审批 | `internal/biz/mcp` | 27 |
 | `agentfactory.v1` | Agent 低代码工厂 + 异步任务 + 审批 | `internal/biz/agentfactory` | 19 |
-| `conversation.v1` | 会话目录 + 消息 + 辩论 | `internal/biz/conversation` | 16 |
+| `conversation.v1` | 会话目录 + 消息 + 辩论 | `internal/biz/conversation` | 17 |
 | `history.v1` | 统一操作历史 | `internal/biz/history` | 2 |
 | `aiplatform.v1` | 外部 AI 平台（千问 / 百炼 MCP 广场） | `internal/biz/aiplatform` | 8 |
-| `auth.v1` | 登录、当前身份（内置角色矩阵 + 资源级授权） | `internal/biz/authn` | 2 |
-| `admin.v1` | 系统管理：多租户 + 成员名册 + 文档 / 规模统计 | `internal/biz/org` | 11 |
+| `auth.v1` | 登录、当前身份（内置角色矩阵 + 资源级授权 + V2 身份视图） | `internal/biz/authn` | 3 |
+| `admin.v1` | 系统管理：多租户 + 成员名册 | `internal/biz/org` | 8 |
+| `audit.v1` | 审计事件查询 | `internal/biz/audit` | 1 |
+| `space.v1` | V2 知识空间（空间树 / 共享 / 文档整理） | `internal/biz/space`、`biz/rag` | 12 |
+| `resource.v1` | V2 统一资源、显式授权与 Agent / MCP / 技能共享 | `internal/biz/resource` | 19 |
+| `usage.v1` | V2 成本中心（用量记录与聚合查询） | `internal/biz/usage` | 2 |
+| `ops.v1` | V2 执行链路运维（执行体 / 租约 / 死信 / 任务视图 / 快照） | `internal/biz/agentfactory` | 6 |
+| `trace.v1` | V2 链路追踪（trace 列表 / 单条详情，span 属性用 `google.protobuf.Struct`） | `internal/pkg/trace` | 2 |
 | `todo.v1` | Kratos 脚手架样例（**未接线**，不参与契约校验） | — | 7 |
 
-合计 **186** 个对外操作（不含 `todo.v1` 的 7 个样例操作），全部挂在 `/api` 下；另有 1 个非 REST 端点 `/mcp/platform`。
+合计 **240** 个对外操作（不含 `todo.v1` 的 7 个样例操作），全部挂在 `/api` 下；
+另有 1 个非 REST 端点 `/mcp/platform`。
 
 ## 约定
 
@@ -309,6 +319,10 @@ promptv1.RegisterPromptServiceServer(srv, promptSvc)
 | DELETE | `/api/mcp/tools/{id}` | DeleteMCPTool | 删除工具 |
 | POST | `/api/mcp/tools/{id}/call` | CallMCPTool | 调用工具 |
 | POST | `/api/mcp/tools/{id}/toggle` | ToggleMCPTool | 启停工具 |
+| GET | `/api/mcp/tool-approvals` | ListToolApprovals | 高危工具调用审批单列表（含 status / limit 过滤，管理面） |
+| GET | `/api/mcp/tool-approvals/{id}` | GetToolApproval | 审批单详情 |
+| POST | `/api/mcp/tool-approvals/{id}/approve` | ApproveToolApproval | 批准审批单（`{comment?}`，批准后带审批令牌重放原调用） |
+| POST | `/api/mcp/tool-approvals/{id}/deny` | DenyToolApproval | 驳回审批单（`{comment?}`） |
 
 ### LLMService（调用历史）
 
@@ -327,7 +341,7 @@ agent_key/温度/耗时/ok/错误/字符数/token 三项）——业务通过 `l
 `/api/agentfactory/agents/create-by-llm`、`/api/agentfactory/agents/search`、
 `/api/agentfactory/agents/sync-vectors` 声明在 `{id}` 之前，`/api/agentfactory/tasks/stats`
 声明在 `/api/agentfactory/tasks/{id}` 之前（gorilla/mux 按注册顺序匹配）。
-设计文档见 `internal/biz/agentfactory/DESIGN.md`。
+模块说明与状态机见 `internal/biz/HANDOVER.md` 2.2 与 `internal/biz/README.md`。
 
 | 方法 | 路径 | RPC | 说明 |
 | --- | --- | --- | --- |
@@ -431,6 +445,14 @@ proto3 的 `repeated` 区分不了 `nil`（未受限）与空清单（限制全�
 | POST | `/api/admin/users` | CreateUser | 登记成员（同租户 username 唯一） |
 | PATCH | `/api/admin/users/{id}` | UpdateUser | 改资料 / 角色 / 状态 |
 | DELETE | `/api/admin/users/{id}` | DeleteUser | 移除成员（default 与本人不可删） |
+
+### AuditService
+
+审计事件查询（全平台视角，需要 `audit:read` 权限；审计员 / 平台管理员默认拥有）。
+
+| 方法 | 路径 | 操作 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/admin/audits` | ListAudits | 按 action / result / resource / user / since / until / limit 查询（since、until 支持 RFC3339、`24h`、`7d`） |
 
 ### HarnessService
 

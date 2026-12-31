@@ -1,0 +1,329 @@
+// Package resource.v1 定义 V2 统一资源域（资源元数据 + 显式授权 + 三类共享）的对外契约。
+//
+// 对应 internal/biz/resource：
+//   - 资源是 Agent / MCP / 技能等业务对象的归属与可见性元数据，resource_id 由业务自然键提供；
+//   - 显式授权按「主体 + 动作 + allow/deny」逐条存储，默认拒绝；
+//   - Agent / MCP / 技能共享是资源授权的薄封装：资源 ID 约定 agent:<key> / mcp:<name> / skill:<name>，
+//     共享固定授予 read + execute。
+//
+// 路由前缀保留 /api/v2；字段全部显式 json_name 为 snake_case，时间统一 RFC3339 字符串。
+syntax = "proto3";
+
+package resource.v1;
+
+import "google/api/annotations.proto";
+
+option go_package = "go_agent/api/resource/v1;v1";
+
+// Resource 统一资源元数据。
+message Resource {
+  string resource_id = 1 [json_name = "resource_id"];
+  string tenant_id = 2 [json_name = "tenant_id"];
+  string space_id = 3 [json_name = "space_id"];
+  string owner_id = 4 [json_name = "owner_id"];
+  string resource_type = 5 [json_name = "resource_type"];
+  string name = 6 [json_name = "name"];
+  string description = 7 [json_name = "description"];
+  string visibility = 8 [json_name = "visibility"];
+  int64 version = 9 [json_name = "version"];
+  string status = 10 [json_name = "status"];
+  string created_at = 11 [json_name = "created_at"];
+  string updated_at = 12 [json_name = "updated_at"];
+}
+
+message ListResourcesRequest {
+  string space_id = 1 [json_name = "space_id"];
+  string type = 2 [json_name = "type"];
+  string owner = 3 [json_name = "owner"];
+}
+
+message ResourceListReply {
+  repeated Resource resources = 1 [json_name = "resources"];
+  int32 total = 2 [json_name = "total"];
+}
+
+message GetResourceRequest {
+  string resource_id = 1 [json_name = "resource_id"];
+}
+
+message UpdateResourceRequest {
+  string resource_id = 1 [json_name = "resource_id"];
+  Resource resource = 2 [json_name = "resource"];
+}
+
+message DeleteResourceRequest {
+  string resource_id = 1 [json_name = "resource_id"];
+}
+
+message CheckResourceRequest {
+  string resource_id = 1 [json_name = "resource_id"];
+  string action = 2 [json_name = "action"];
+}
+
+message CheckResourceReply {
+  bool allowed = 1 [json_name = "allowed"];
+  string action = 2 [json_name = "action"];
+}
+
+// Grant 一条显式授权。
+message Grant {
+  uint64 id = 1 [json_name = "id"];
+  string resource_id = 2 [json_name = "resource_id"];
+  string principal_type = 3 [json_name = "principal_type"];
+  string principal_id = 4 [json_name = "principal_id"];
+  string action = 5 [json_name = "action"];
+  string effect = 6 [json_name = "effect"];
+  string created_at = 7 [json_name = "created_at"];
+}
+
+message ListResourceGrantsRequest {
+  string resource_id = 1 [json_name = "resource_id"];
+}
+
+message ResourceGrantsReply {
+  repeated Grant grants = 1 [json_name = "grants"];
+  int32 total = 2 [json_name = "total"];
+}
+
+message GrantResourceRequest {
+  string resource_id = 1 [json_name = "resource_id"];
+  ResourceGrant grant = 2 [json_name = "grant"];
+}
+
+message ResourceGrant {
+  string principal_type = 1 [json_name = "principal_type"];
+  string principal_id = 2 [json_name = "principal_id"];
+  repeated string actions = 3 [json_name = "actions"];
+  string effect = 4 [json_name = "effect"];
+}
+
+message RevokeResourceRequest {
+  string resource_id = 1 [json_name = "resource_id"];
+  string principal_type = 2 [json_name = "principal_type"];
+  string principal_id = 3 [json_name = "principal_id"];
+  string action = 4 [json_name = "action"];
+}
+
+// Version 不可变版本快照。
+message Version {
+  string resource_id = 1 [json_name = "resource_id"];
+  int64 version = 2 [json_name = "version"];
+  string snapshot = 3 [json_name = "snapshot"];
+  string checksum = 4 [json_name = "checksum"];
+  string created_by = 5 [json_name = "created_by"];
+  string created_at = 6 [json_name = "created_at"];
+}
+
+message ListResourceVersionsRequest {
+  string resource_id = 1 [json_name = "resource_id"];
+}
+
+message ResourceVersionsReply {
+  repeated Version versions = 1 [json_name = "versions"];
+  int32 total = 2 [json_name = "total"];
+}
+
+// ShareUser 共享用户条目（Agent / MCP / 技能共享列表用）。
+message ShareUser {
+  string username = 1 [json_name = "username"];
+  string action = 2 [json_name = "action"];
+  string effect = 3 [json_name = "effect"];
+}
+
+message ShareUsersReply {
+  repeated ShareUser shares = 1 [json_name = "shares"];
+  int32 total = 2 [json_name = "total"];
+}
+
+message DeletedReply {
+  bool deleted = 1 [json_name = "deleted"];
+}
+
+message OkReply {
+  bool ok = 1 [json_name = "ok"];
+}
+
+message ListAgentSharesRequest {
+  string agent_key = 1 [json_name = "agent_key"];
+}
+
+message GrantAgentShareRequest {
+  string agent_key = 1 [json_name = "agent_key"];
+  string username = 2 [json_name = "username"];
+}
+
+message RevokeAgentShareRequest {
+  string agent_key = 1 [json_name = "agent_key"];
+  string username = 2 [json_name = "username"];
+}
+
+message ListMCPSharesRequest {
+  string server_name = 1 [json_name = "server_name"];
+}
+
+message GrantMCPShareRequest {
+  string server_name = 1 [json_name = "server_name"];
+  string username = 2 [json_name = "username"];
+}
+
+message RevokeMCPShareRequest {
+  string server_name = 1 [json_name = "server_name"];
+  string username = 2 [json_name = "username"];
+}
+
+message ListSkillSharesRequest {
+  string skill_name = 1 [json_name = "skill_name"];
+}
+
+message GrantSkillShareRequest {
+  string skill_name = 1 [json_name = "skill_name"];
+  string username = 2 [json_name = "username"];
+}
+
+message RevokeSkillShareRequest {
+  string skill_name = 1 [json_name = "skill_name"];
+  string username = 2 [json_name = "username"];
+}
+
+// ResourceService 统一资源、授权与共享。
+service ResourceService {
+  // ListResources 可见资源列表（space_id / type / owner 过滤）。
+  rpc ListResources(ListResourcesRequest) returns (ResourceListReply) {
+    option (google.api.http) = {
+      get: "/api/v2/resources"
+    };
+  }
+
+  // CreateResource 登记资源元数据。
+  rpc CreateResource(Resource) returns (Resource) {
+    option (google.api.http) = {
+      post: "/api/v2/resources"
+      body: "*"
+    };
+  }
+
+  // GetResource 资源详情（需要 read 权限）。
+  rpc GetResource(GetResourceRequest) returns (Resource) {
+    option (google.api.http) = {
+      get: "/api/v2/resources/detail"
+    };
+  }
+
+  // UpdateResource 更新元数据并追加版本快照。
+  rpc UpdateResource(UpdateResourceRequest) returns (Resource) {
+    option (google.api.http) = {
+      patch: "/api/v2/resources"
+      body: "resource"
+    };
+  }
+
+  // DeleteResource 删除资源（仅归属人或 manage_permission）。
+  rpc DeleteResource(DeleteResourceRequest) returns (DeletedReply) {
+    option (google.api.http) = {
+      delete: "/api/v2/resources"
+    };
+  }
+
+  // CheckResource 资源授权判定。
+  rpc CheckResource(CheckResourceRequest) returns (CheckResourceReply) {
+    option (google.api.http) = {
+      post: "/api/v2/resources/check"
+      body: "*"
+    };
+  }
+
+  // ListResourceGrants 显式授权清单（需要 manage_permission）。
+  rpc ListResourceGrants(ListResourceGrantsRequest) returns (ResourceGrantsReply) {
+    option (google.api.http) = {
+      get: "/api/v2/resources/grants"
+    };
+  }
+
+  // GrantResource 显式授权。
+  rpc GrantResource(GrantResourceRequest) returns (OkReply) {
+    option (google.api.http) = {
+      post: "/api/v2/resources/grants"
+      body: "grant"
+    };
+  }
+
+  // RevokeResource 撤销显式授权。
+  rpc RevokeResource(RevokeResourceRequest) returns (DeletedReply) {
+    option (google.api.http) = {
+      delete: "/api/v2/resources/grants"
+    };
+  }
+
+  // ListResourceVersions 版本历史。
+  rpc ListResourceVersions(ListResourceVersionsRequest) returns (ResourceVersionsReply) {
+    option (google.api.http) = {
+      get: "/api/v2/resources/versions"
+    };
+  }
+
+  // ListAgentShares Agent 可使用人员列表。
+  rpc ListAgentShares(ListAgentSharesRequest) returns (ShareUsersReply) {
+    option (google.api.http) = {
+      get: "/api/v2/agents/shares"
+    };
+  }
+
+  // GrantAgentShare 共享 Agent 给同租户用户（read + execute）。
+  rpc GrantAgentShare(GrantAgentShareRequest) returns (OkReply) {
+    option (google.api.http) = {
+      post: "/api/v2/agents/shares"
+      body: "*"
+    };
+  }
+
+  // RevokeAgentShare 撤销 Agent 共享。
+  rpc RevokeAgentShare(RevokeAgentShareRequest) returns (DeletedReply) {
+    option (google.api.http) = {
+      delete: "/api/v2/agents/shares"
+    };
+  }
+
+  // ListMCPShares MCP 服务可使用人员列表。
+  rpc ListMCPShares(ListMCPSharesRequest) returns (ShareUsersReply) {
+    option (google.api.http) = {
+      get: "/api/v2/mcp/shares"
+    };
+  }
+
+  // GrantMCPShare 共享 MCP 服务给同租户用户（read + execute）。
+  rpc GrantMCPShare(GrantMCPShareRequest) returns (OkReply) {
+    option (google.api.http) = {
+      post: "/api/v2/mcp/shares"
+      body: "*"
+    };
+  }
+
+  // RevokeMCPShare 撤销 MCP 服务共享。
+  rpc RevokeMCPShare(RevokeMCPShareRequest) returns (DeletedReply) {
+    option (google.api.http) = {
+      delete: "/api/v2/mcp/shares"
+    };
+  }
+
+  // ListSkillShares 技能可使用人员列表。
+  rpc ListSkillShares(ListSkillSharesRequest) returns (ShareUsersReply) {
+    option (google.api.http) = {
+      get: "/api/v2/skills/shares"
+    };
+  }
+
+  // GrantSkillShare 共享技能给同租户用户（read + execute）。
+  rpc GrantSkillShare(GrantSkillShareRequest) returns (OkReply) {
+    option (google.api.http) = {
+      post: "/api/v2/skills/shares"
+      body: "*"
+    };
+  }
+
+  // RevokeSkillShare 撤销技能共享。
+  rpc RevokeSkillShare(RevokeSkillShareRequest) returns (DeletedReply) {
+    option (google.api.http) = {
+      delete: "/api/v2/skills/shares"
+    };
+  }
+}

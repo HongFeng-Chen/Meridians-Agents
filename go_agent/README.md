@@ -4,7 +4,7 @@
 
 文档经 RAG 混合检索与 GraphRAG 多跳推理两条线并行入库；Agent 以数据而非代码定义，由 13 种执行图驱动（含 auto 自动编排），可用 LLM 元编程批量生成；提示词版本化后可被 LLM 打分、优化，并在评测 Harness 中用真实用例拿回得分、回写进版本历史。配套完整 React 管理控制台。
 
-V2 起补上「能放心跑」的那一层：多副本 worker 租约与崩溃恢复、工具调用幂等、Agent 配置快照与运行时二次授权、多级委派收紧；每次执行一条 OpenTelemetry Trace，每次 LLM 调用自动记账（`task_id` / `ref` 双归属），评测运行绑定快照与数据集版本并可自愈。设计现状与边界见 [`docs/architecture-v2.md`](./docs/architecture-v2.md)。
+V2 起补上「能放心跑」的那一层：多副本 worker 租约与崩溃恢复、工具调用幂等、Agent 配置快照与运行时二次授权、多级委派收紧；每次执行一条 OpenTelemetry Trace，每次 LLM 调用自动记账（`task_id` / `ref` 双归属），评测运行绑定快照与数据集版本并可自愈。V2 的现状、边界与已知问题见 [`internal/biz/HANDOVER.md`](./internal/biz/HANDOVER.md) 与 [`api/README.md`](./api/README.md)。
 
 > **给知识定坐标，给智能体定分寸。**
 >
@@ -898,7 +898,7 @@ go_agent/
 ├── api/                    # protobuf 定义与生成绑定（pb.go / grpc / http / openapi.yaml）
 ├── cmd/go_agent/           # 入口：装配 + worker 生命周期（BeforeStart/Drain/恢复巡检）+ 平台 MCP 自注册
 ├── configs/                # 配置（${ENV:default} 展开）
-├── docs/                   # architecture-v2.md（V2 现状/落地/路线图）+ llm/memory/prompt/rag/skill 实现笔记
+├── docs/                   # llm / memory / prompt / rag / skill 实现笔记
 ├── internal/
 │   ├── biz/                # 业务用例（conversation / agentfactory / rag / graphrag /
 │   │                       #   memory / prompt / mcp / platformmcp / llm / skill / history /
@@ -906,7 +906,7 @@ go_agent/
 │   ├── data/               # 存储实现（MySQL / Redis / Milvus / MCP 客户端 / 技能 / AI 平台目录）
 │   │   └── harnessrunner/  # 评测执行适配器（agent: → agentfactory，model: → llm.Manager）
 │   ├── service/            # 传输层：proto 映射、错误映射、平台 MCP 服务注册
-│   ├── server/             # HTTP / gRPC 装配 + /api/v2 手写路由 + 平台 MCP 端点（mcp.go）
+│   ├── server/             # HTTP / gRPC 装配 + 静态文件 / 平台 MCP 端点（mcp.go）
 │   └── pkg/                # trace（OTel 双落点）、principal、authz、budget、egress、loader、httpx 等
 ├── scripts/                # openapi 补丁脚本等
 ├── third_party/            # proto 依赖
@@ -967,8 +967,8 @@ go test ./internal/data/db/repo/ -run 'TestReapRuns|TestSummaryByRef|TestDelegat
   运行绑定快照/数据集版本，带心跳与失联回收）
 - [x] 执行链路 V2：worker 租约 + 幂等工具调用 + Agent 快照 + 运行时二次授权 + 委派收紧
 - [x] 可观测 V2：OpenTelemetry Trace + 成本自动记账（`task_id` / `ref` 双归属）
-- [ ] 控制台补齐 V2 页面：空间树、共享、成本看板、Worker 与死信（接口已就绪，见 `/api/v2`）
-- [ ] `/api/v2` 迁到 proto 生成，产出 OpenAPI 与前端 SDK
+- [x] 控制台补齐 V2 页面：空间树、共享、成本看板、任务详情里的 Trace 与单任务成本
+- [x] `/api/v2` 全部迁到 proto 生成，产出 OpenAPI 与前端 SDK（`space` / `resource` / `usage` / `ops` / `trace` / `audit`，共 240 个操作）
 - [ ] 评测断点续跑：复用已完成的 `harness_run_items`，只补缺失用例（当前是「回收不重跑」）
 - [ ] 平台 MCP 二期：对外工具聚合网关（`/mcp` + `api_key` 鉴权），复用 `biz/mcp` 调用管线
 - [ ] 长耗时操作全面异步化：入库 / 图谱抽取改「提交任务 + 按 task_id 查进度」，HTTP 超时回归秒级

@@ -19,4 +19,10 @@ var ProviderSet = wire.NewSet(
 	NewHarnessService,
 	NewAdminService,
 	NewAuthService,
+	NewSpaceService,
+	NewResourceService,
+	NewUsageService,
+	NewOpsService,
+	NewAuditService,
+	NewTraceService,
 )

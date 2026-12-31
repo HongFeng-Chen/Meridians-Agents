@@ -1,12 +1,9 @@
 package server
 
-// 运维面路由的接线用例。
+// 工具审批与审计查询的接线用例（均为 proto 生成路由）。
 //
-// 重点验证一件事：srv.Route 注册的 handler **不会**自动经过 http.Middleware，
-// 我们要手动套 ctx.Middleware，否则 /api/mcp/tool-approvals 会变成匿名入口
-// （身份为空 → 所有审批都被拒；更糟的是绕过限流）。
-//
-// 这里用真实的 Kratos server + 真实中间件跑集成断言，而不是只测 service 方法。
+// 重点验证：生成路由在真实 Kratos server + 真实中间件下能正确注入身份
+// （否则 requireAdmin / requirePerm 会直接 403），审批闭环可用。
 
 import (
 	"encoding/json"
@@ -16,6 +13,8 @@ import (
 	"strings"
 	"testing"
 
+	auditv1 "go_agent/api/audit/v1"
+	mcpv1 "go_agent/api/mcp/v1"
 	"go_agent/internal/biz/audit"
 	"go_agent/internal/biz/mcp"
 	"go_agent/internal/service"
@@ -28,7 +27,8 @@ func newOpsTestServer(t *testing.T) *httptest.Server {
 	// nil Security → 开发态（认证关闭），请求来自 httptest 的 127.0.0.1，
 	// 因此被视为「本机管理员」，可以验证放行分支。
 	srv := khttp.NewServer(khttp.Middleware(newGate(nil).middleware()))
-	registerOpsRoutes(srv, service.NewMCPService(nil), audit.New(nil))
+	mcpv1.RegisterMCPServiceHTTPServer(srv, service.NewMCPService(nil))
+	auditv1.RegisterAuditServiceHTTPServer(srv, service.NewAuditService(audit.New(nil)))
 	ts := httptest.NewServer(srv)
 	t.Cleanup(ts.Close)
 	return ts
@@ -56,7 +56,6 @@ func TestListToolApprovalsRoute(t *testing.T) {
 }
 
 // TestApproveRoute 走完整链路：申请 → 路由批准 → 状态变为 approved。
-// 这条用例能同时证明「身份被中间件注入」（否则 requireAdmin 直接 403）。
 func TestApproveRoute(t *testing.T) {
 	ts := newOpsTestServer(t)
 
@@ -85,6 +84,32 @@ func TestApproveRoute(t *testing.T) {
 	}
 	if got.DecidedBy == "" {
 		t.Fatal("批准人应被记录")
+	}
+}
+
+func TestGetToolApprovalRoute(t *testing.T) {
+	ts := newOpsTestServer(t)
+
+	tool := mcp.Tool{ID: 102, ServerID: 9, UniqueName: "srv__drop_db", ToolName: "drop_db"}
+	a, err := mcp.RequestToolApproval(tool, map[string]any{"db": "x"}, "bob", "public")
+	if err != nil {
+		t.Fatalf("申请审批失败: %v", err)
+	}
+	resp, err := http.Get(ts.URL + "/api/mcp/tool-approvals/" + a.ID)
+	if err != nil {
+		t.Fatalf("请求失败: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(resp.Body)
+		t.Fatalf("期望 200，实际 %d：%s", resp.StatusCode, body)
+	}
+	var got mcp.ToolApproval
+	if err := json.NewDecoder(resp.Body).Decode(&got); err != nil {
+		t.Fatalf("响应解析失败: %v", err)
+	}
+	if got.ID != a.ID {
+		t.Fatalf("审批单号不匹配：期望 %s，实际 %s", a.ID, got.ID)
 	}
 }
 

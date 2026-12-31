@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"strings"
 
+	v1 "go_agent/api/mcp/v1"
 	"go_agent/internal/biz/mcp"
 	"go_agent/internal/pkg/identity"
 
@@ -97,19 +98,69 @@ func mapApprovalErr(err error) error {
 	}
 }
 
-// —— 审批面（供 /api/mcp/tool-approvals 路由调用）——
+// —— 审批面：实现 api/mcp/v1 的 tool-approvals RPC ——
 
 // ListToolApprovals 审批单列表。待办列表是运维视图：需要管理员。
-func (s *MCPService) ListToolApprovals(ctx context.Context, status, limit string) ([]*mcp.ToolApproval, error) {
+func (s *MCPService) ListToolApprovals(ctx context.Context, req *v1.ListToolApprovalsRequest) (*v1.ListToolApprovalsReply, error) {
+	list, err := s.listToolApprovals(ctx, req.GetStatus(), req.GetLimit())
+	if err != nil {
+		return nil, err
+	}
+	out := &v1.ListToolApprovalsReply{
+		Approvals: make([]*v1.ToolApproval, 0, len(list)),
+		Total:     int32(len(list)),
+	}
+	for _, a := range list {
+		out.Approvals = append(out.Approvals, toToolApproval(a))
+	}
+	return out, nil
+}
+
+// GetToolApproval 审批单详情。
+func (s *MCPService) GetToolApproval(ctx context.Context, req *v1.GetToolApprovalRequest) (*v1.ToolApproval, error) {
+	if err := requireAdmin(ctx, "mcp.tool.approval.get"); err != nil {
+		return nil, err
+	}
+	id := strings.TrimSpace(req.GetId())
+	if id == "" {
+		return nil, badRequest("缺少审批单号")
+	}
+	a, ok := mcp.GetToolApproval(id)
+	if !ok {
+		return nil, notFound("审批单不存在或已过期")
+	}
+	return toToolApproval(a), nil
+}
+
+// ApproveToolApproval 批准审批单（批准后调用方带审批令牌重放原调用）。
+func (s *MCPService) ApproveToolApproval(ctx context.Context, req *v1.ApproveToolApprovalRequest) (*v1.ToolApproval, error) {
+	a, err := s.decideToolApproval(ctx, req.GetId(), req.GetComment(), true)
+	if err != nil {
+		return nil, err
+	}
+	return toToolApproval(a), nil
+}
+
+// DenyToolApproval 驳回审批单。
+func (s *MCPService) DenyToolApproval(ctx context.Context, req *v1.DenyToolApprovalRequest) (*v1.ToolApproval, error) {
+	a, err := s.decideToolApproval(ctx, req.GetId(), req.GetComment(), false)
+	if err != nil {
+		return nil, err
+	}
+	return toToolApproval(a), nil
+}
+
+// listToolApprovals 审批单列表（业务实现）。待办列表是运维视图：需要管理员。
+func (s *MCPService) listToolApprovals(ctx context.Context, status, limit string) ([]*mcp.ToolApproval, error) {
 	if err := requireAdmin(ctx, "mcp.tool.approval.list"); err != nil {
 		return nil, err
 	}
 	return mcp.ListToolApprovals(status, limit), nil
 }
 
-// DecideToolApproval 批准 / 驳回。approver 取当前登录身份，
+// decideToolApproval 批准 / 驳回。approver 取当前登录身份，
 // 「不能自己批自己」由 biz 层保证（四眼原则）。
-func (s *MCPService) DecideToolApproval(ctx context.Context, id, comment string, approve bool) (*mcp.ToolApproval, error) {
+func (s *MCPService) decideToolApproval(ctx context.Context, id, comment string, approve bool) (*mcp.ToolApproval, error) {
 	action := "mcp.tool.approval.deny"
 	if approve {
 		action = "mcp.tool.approval.approve"

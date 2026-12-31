@@ -28,8 +28,9 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	AuthService_Login_FullMethodName = "/auth.v1.AuthService/Login"
-	AuthService_Me_FullMethodName    = "/auth.v1.AuthService/Me"
+	AuthService_Login_FullMethodName       = "/auth.v1.AuthService/Login"
+	AuthService_Me_FullMethodName          = "/auth.v1.AuthService/Me"
+	AuthService_GetIdentity_FullMethodName = "/auth.v1.AuthService/GetIdentity"
 )
 
 // AuthServiceClient is the client API for AuthService service.
@@ -43,6 +44,8 @@ type AuthServiceClient interface {
 	Login(ctx context.Context, in *LoginRequest, opts ...grpc.CallOption) (*LoginReply, error)
 	// Me 当前身份：需要令牌；认证关闭时返回开发态身份。
 	Me(ctx context.Context, in *EmptyReply, opts ...grpc.CallOption) (*MeReply, error)
+	// GetIdentity V2 当前身份（外部身份归一化后的 Principal 全量视图）。
+	GetIdentity(ctx context.Context, in *GetIdentityRequest, opts ...grpc.CallOption) (*IdentityReply, error)
 }
 
 type authServiceClient struct {
@@ -73,6 +76,16 @@ func (c *authServiceClient) Me(ctx context.Context, in *EmptyReply, opts ...grpc
 	return out, nil
 }
 
+func (c *authServiceClient) GetIdentity(ctx context.Context, in *GetIdentityRequest, opts ...grpc.CallOption) (*IdentityReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IdentityReply)
+	err := c.cc.Invoke(ctx, AuthService_GetIdentity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // AuthServiceServer is the server API for AuthService service.
 // All implementations must embed UnimplementedAuthServiceServer
 // for forward compatibility.
@@ -84,6 +97,8 @@ type AuthServiceServer interface {
 	Login(context.Context, *LoginRequest) (*LoginReply, error)
 	// Me 当前身份：需要令牌；认证关闭时返回开发态身份。
 	Me(context.Context, *EmptyReply) (*MeReply, error)
+	// GetIdentity V2 当前身份（外部身份归一化后的 Principal 全量视图）。
+	GetIdentity(context.Context, *GetIdentityRequest) (*IdentityReply, error)
 	mustEmbedUnimplementedAuthServiceServer()
 }
 
@@ -99,6 +114,9 @@ func (UnimplementedAuthServiceServer) Login(context.Context, *LoginRequest) (*Lo
 }
 func (UnimplementedAuthServiceServer) Me(context.Context, *EmptyReply) (*MeReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method Me not implemented")
+}
+func (UnimplementedAuthServiceServer) GetIdentity(context.Context, *GetIdentityRequest) (*IdentityReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetIdentity not implemented")
 }
 func (UnimplementedAuthServiceServer) mustEmbedUnimplementedAuthServiceServer() {}
 func (UnimplementedAuthServiceServer) testEmbeddedByValue()                     {}
@@ -157,6 +175,24 @@ func _AuthService_Me_Handler(srv interface{}, ctx context.Context, dec func(inte
 	return interceptor(ctx, in, info, handler)
 }
 
+func _AuthService_GetIdentity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetIdentityRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(AuthServiceServer).GetIdentity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: AuthService_GetIdentity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(AuthServiceServer).GetIdentity(ctx, req.(*GetIdentityRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // AuthService_ServiceDesc is the grpc.ServiceDesc for AuthService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -171,6 +207,10 @@ var AuthService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Me",
 			Handler:    _AuthService_Me_Handler,
+		},
+		{
+			MethodName: "GetIdentity",
+			Handler:    _AuthService_GetIdentity_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

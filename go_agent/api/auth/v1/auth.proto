@@ -66,4 +66,26 @@ service AuthService {
       get: "/api/auth/me"
     };
   }
+  // GetIdentity V2 当前身份（外部身份归一化后的 Principal 全量视图）。
+  rpc GetIdentity(GetIdentityRequest) returns (IdentityReply) {
+    option (google.api.http) = {
+      get: "/api/v2/me"
+    };
+  }
+}
+
+message GetIdentityRequest {}
+
+// IdentityReply V2 当前身份：issuer + client_id + subject_id 唯一标识调用方。
+message IdentityReply {
+  string issuer = 1 [json_name = "issuer"];
+  string client_id = 2 [json_name = "client_id"];
+  string subject_id = 3 [json_name = "subject_id"];
+  string tenant_id = 4 [json_name = "tenant_id"];
+  repeated string roles = 5 [json_name = "roles"];
+  repeated string scopes = 6 [json_name = "scopes"];
+  repeated string departments = 7 [json_name = "departments"];
+  string auth_type = 8 [json_name = "auth_type"];
+  string identity_key = 9 [json_name = "identity_key"];
+  bool is_admin = 10 [json_name = "is_admin"];
 }

@@ -87,4 +87,4 @@ GORM 的 **map 更新不走 struct tag 映射，key 直接当列名**：
 - **时间零值不能进 map 更新**：`time.Time{}` 会被序列化成 `'0000-00-00'`，MySQL 的 `NO_ZERO_DATE`
   会拒掉**整条 UPDATE**（1292），而调用方往往看不到错误。`repo` 里统一用 `nilIfZero` 转 `*time.Time`；
   这条规则是被 `harness_runs` 的进度写入坑出来的（状态永远 pending、进度条不动），
-  排查记录见 `docs/architecture-v2.md` §11.6。
+  回归由 `repo/harness_recovery_test.go` 与 `repo/columns_test.go` 守着。

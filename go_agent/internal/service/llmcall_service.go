@@ -181,6 +181,6 @@ func toLLMCall(c llm.CallRecord, reveal bool) *v1.LLMCall {
 		TotalTokens:      int32(c.TotalTokens),
 		PromptText:       prompt,
 		ReplyText:        reply,
-		CreatedAt:        formatTS(c.CreatedAt),
+		CreatedAt:        formatTime(c.CreatedAt),
 	}
 }

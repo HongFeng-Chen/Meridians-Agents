@@ -145,15 +145,15 @@ export default function IngestForm({ initialMode = 'both', onDone, onOpenTab, pr
     const pid = newProgressId();
     setProgressId(pid);
     try {
-      const payload = {
-        doc_id: docId.trim() || `doc-${Date.now()}`,
+      const data = await v2.ingest({
+        docId: docId.trim() || `doc-${Date.now()}`,
         source: source.trim() || docId.trim() || '手动输入',
         text,
         scope,
         mode,
-        ...(spaceId ? { space_id: spaceId } : {}),
-      };
-      const data = await v2.ingest({ ...payload, progressId: pid });
+        spaceId,
+        progressId: pid,
+      });
       const done = { ...data, mode: data.mode || mode, scope };
       setResult(done);
       onDone?.(done);

@@ -23,16 +23,16 @@
 | `aiplatform` | 千问 / 百炼平台登记、目录搜索、MCP 一键接入（复用 `mcp.UseCase`） | `/api/aiplatform/**` | HANDOVER 2.13 |
 | `history` | 统一操作历史（5 类召回 + MCP 调用） | `/api/histories` | HANDOVER 2.10 |
 | `org` | 系统管理：多租户（tenants）+ 成员名册（users），规则在用例里、repo 只存取 | `/api/admin/**` | `org/org.go` 文件头 |
-| `space` | 知识空间：树形组织 + 继承 + 显式共享，给 RAG 与资源授权算白名单 | `/api/v2/spaces*` | `docs/architecture-v2.md` §6 |
-| `resource` | 统一资源模型与资源级授权：默认拒绝、显式 deny 优先、跨租户硬隔离 | `/api/v2/resources*` | `docs/architecture-v2.md` §5 |
-| `usage` | 成本中心：追加式用量 + 多维聚合；LLM 自动记账的落点 | `/api/v2/usage/*` | `docs/architecture-v2.md` §7 |
+| `space` | 知识空间：树形组织 + 继承 + 显式共享，给 RAG 与资源授权算白名单 | `/api/v2/spaces*` | `space/space.go` 文件头 |
+| `resource` | 统一资源模型与资源级授权：默认拒绝、显式 deny 优先、跨租户硬隔离 | `/api/v2/resources*` | `resource/resource.go` 文件头 |
+| `usage` | 成本中心：追加式用量 + 多维聚合；LLM 自动记账的落点 | `/api/v2/usage/*` | `usage/usage.go` 文件头 |
 | `authn` | 账号与登录：用户名密码 + LDAP/AD | `/api/auth/**` | `authn/authn.go` 文件头 |
-| `audit` | 审计事件：授权判定 / 管理面变更 / 高危工具调用 | `/api/admin/audits` | `internal/server/ops.go` |
+| `audit` | 审计事件：授权判定 / 管理面变更 / 高危工具调用 | `/api/admin/audits` | `../service/audit_service.go` |
 | `embedder` | OpenAI 兼容 Embedding 客户端（内部能力） | — | HANDOVER 2.11 |
 
 V2 的执行链路（租约 / 重试 / 幂等 / 快照 / 委派 / 二次授权）在 `agentfactory`，
 可观测（Trace / 成本）是横切的：`internal/pkg/trace` + `llm.Manager.callOnce` + `usage`。
-完整设计、上线 SQL 与已知边界见 [`docs/architecture-v2.md`](../docs/architecture-v2.md)。
+模块级约定、已知边界与排障速查见 [`HANDOVER.md`](./HANDOVER.md)；各模块细节以对应包文件头与 `docs/` 下的实现笔记为准。
 
 ## 允许的依赖方向
 

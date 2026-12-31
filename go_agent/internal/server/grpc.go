@@ -3,14 +3,20 @@ package server
 import (
 	agentfactoryv1 "go_agent/api/agentfactory/v1"
 	aiplatformv1 "go_agent/api/aiplatform/v1"
+	auditv1 "go_agent/api/audit/v1"
 	harnessv1 "go_agent/api/harness/v1"
 	historyv1 "go_agent/api/history/v1"
 	llmv1 "go_agent/api/llm/v1"
 	mcpv1 "go_agent/api/mcp/v1"
 	memoryv1 "go_agent/api/memory/v1"
+	opsv1 "go_agent/api/ops/v1"
 	promptv1 "go_agent/api/prompt/v1"
 	ragv1 "go_agent/api/rag/v1"
+	resourcev1 "go_agent/api/resource/v1"
 	skillv1 "go_agent/api/skill/v1"
+	spacev1 "go_agent/api/space/v1"
+	tracev1 "go_agent/api/trace/v1"
+	usagev1 "go_agent/api/usage/v1"
 	"go_agent/internal/conf"
 	"go_agent/internal/pkg/metrics"
 	"go_agent/internal/service"
@@ -42,6 +48,12 @@ func NewGRPCServer(
 	hisSvc *service.HistoryService,
 	aiPlatformSvc *service.AIPlatformService,
 	harnessSvc *service.HarnessService,
+	spaceSvc *service.SpaceService,
+	resSvc *service.ResourceService,
+	usageSvc *service.UsageService,
+	opsSvc *service.OpsService,
+	auditSvc *service.AuditService,
+	traceSvc *service.TraceService,
 ) *grpc.Server {
 	warnInsecureExposure(sec, c.GetGrpc().GetAddr())
 	var opts = []grpc.ServerOption{
@@ -81,5 +93,11 @@ func NewGRPCServer(
 	historyv1.RegisterHistoryServiceServer(srv, hisSvc)
 	aiplatformv1.RegisterAIPlatformServiceServer(srv, aiPlatformSvc)
 	harnessv1.RegisterHarnessServiceServer(srv, harnessSvc)
+	spacev1.RegisterSpaceServiceServer(srv, spaceSvc)
+	resourcev1.RegisterResourceServiceServer(srv, resSvc)
+	usagev1.RegisterUsageServiceServer(srv, usageSvc)
+	opsv1.RegisterOpsServiceServer(srv, opsSvc)
+	auditv1.RegisterAuditServiceServer(srv, auditSvc)
+	tracev1.RegisterTraceServiceServer(srv, traceSvc)
 	return srv
 }

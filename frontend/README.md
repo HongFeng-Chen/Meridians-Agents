@@ -85,16 +85,17 @@ src/
 │                     skillRuntime.js（技能运行时纯函数：模式 / 状态文案与色调、时间与耗时格式化、注册示例）
 ├── api/generated/    proto → SDK（不要手改）
 ├── api/http.js       统一 fetch、错误处理、OPERATIONS 清单
-├── api.js            旧签名兼容层 + 手写 v2 客户端（taskDetail / traces / usageSummary / workers / leases / deadLetters）
+├── api.js            旧签名兼容层（api.*）+ v2 兼容层（v2.*，内部全部转调生成 SDK，不再手写 URL）
 └── styles.css        设计令牌 + 全局样式
 ```
 
 ## 约定
 
-- **接口只走 SDK**：页面 import `{ rag, prompt, memory, llm, skill, mcp, agentfactory, conversation, history, aiplatform, harness, admin, auth }`
-  十三个命名空间；`/api/v2`（身份 / 空间 / 资源级共享 / 成本 / 任务运维 / 链路）还没进 OpenAPI，统一走 `src/api.js` 里的 `v2` 命名空间（如 `agentShares / grantAgent / revokeAgent`、`mcpShares / grantMCP / revokeMCP`、`skillShares / grantSkill / revokeSkill`、`usageSummary`），
-  不要在页面里拼 URL。
-- 改了 `api/*.proto` 后先 `make api && make sdk`，再改页面；不要在前端手写 URL（`/api/v2` 除外，见上一条）。
+- **接口只走 SDK**：页面 import `{ rag, prompt, memory, llm, skill, mcp, agentfactory, conversation, history, aiplatform, harness, admin, auth, space, resource, usage, ops, trace, audit }`
+  十九个命名空间（全部由 `../go_agent/api/openapi.yaml` 生成）。`/api/v2`（身份 / 空间 / 资源共享 / 成本 / 任务运维 / 链路 / 审计）已全部进契约，页面直接调对应命名空间即可。
+- `src/api.js` 底部的 `v2.*` 与 `api.*` 只是**兼容旧页面的旧签名适配层**：内部仍转调生成 SDK（如 `v2.ingestUrl()` 把 camelCase 转成 `rag.ingestUrlWithProgress` 的 snake_case 入参），新页面不要再加进去。
+- 改了 `api/*.proto` 后先 `make api && make sdk`，再改页面；不要在前端手写 URL。
+- 用户列表（`admin.listUsers`）响应字段是 `items`（不是 `users`）；写共享 / 授权弹层时注意。
 - 后端错误已统一映射（`ApiError`），页面只处理提示文案，不做状态码分支。
 - 图表为纯 SVG / 手写 Canvas 实现（子图、趋势图），不引图表库。
 - 深色 / 浅色跟随主题令牌（`:root` 里的 CSS 变量），新增组件不要硬编码颜色。

@@ -96,7 +96,7 @@ api/*/v1 (proto) ──► internal/service ──► internal/biz ──► int
 
 - `biz` 层只依赖接口（`ports.go`），不 import `internal/data`；装配由 wire 完成（`biz.go` / `data.go`）
 - REST 路由由 proto 的 `google.api.http` 注解生成，`make api` 同时产出 Go 代码与 `api/openapi.yaml`，前端 SDK 由 OpenAPI 自动生成
-- 例外：`/api/v2/**`（知识空间、资源授权、共享、用量、任务运维、链路、快照）目前为 `internal/server/v2.go` 手写路由；平台 MCP 端点 `/mcp/platform` 为非 REST 协议端点
+- 例外：平台 MCP 端点 `/mcp/platform` 为非 REST 协议端点（JSON-RPC 2.0），其余 `/api/**`（含 `/api/v2/**`）全部由 proto 注解生成
 
 | 模块（`internal/biz`） | 职责 |
 | --- | --- |
@@ -200,7 +200,7 @@ CI（`.github/workflows/ci.yml`）对每个 PR 执行：后端 gofmt / go vet / 
 | [`go_agent/api/README.md`](./go_agent/api/README.md) | proto / OpenAPI / 前端 SDK 契约工作流与接口清单 |
 | [`go_agent/docs/`](./go_agent/docs) | 分模块实现笔记：`rag.md`、`llm.md`、`memory.md`、`prompt.md`、`skill.md` |
 | [`go_agent/internal/biz/HANDOVER.md`](./go_agent/internal/biz/HANDOVER.md) | 后端模块交接：三条纵贯链路、模块明细、跨模块约定、已知边界与排障 |
-| [`go_agent/internal/biz/rag/DESIGN.md`](./go_agent/internal/biz/rag/DESIGN.md) · [`agentfactory/DESIGN.md`](./go_agent/internal/biz/agentfactory/DESIGN.md) · [`skill/DESIGN.md`](./go_agent/internal/biz/skill/DESIGN.md) · [`harness/设计方案.md`](./go_agent/internal/biz/harness/设计方案.md) | 核心模块设计文档 |
+| [`go_agent/internal/biz/rag/DESIGN.md`](./go_agent/internal/biz/rag/DESIGN.md) · [`skill/DESIGN.md`](./go_agent/internal/biz/skill/DESIGN.md) · [`harness/设计方案.md`](./go_agent/internal/biz/harness/设计方案.md) | 核心模块设计文档 |
 | [`go_agent/internal/server/MCP网关方案.md`](./go_agent/internal/server/MCP网关方案.md) | 平台内置 MCP 端点设计与实现说明 |
 | [`go_agent/examples/skill-worker-python/`](./go_agent/examples/skill-worker-python) | 技能 Worker 参考实现（语言无关协议） |
 | [`../k8s-mcp/README.md`](../k8s-mcp/README.md) | 配套 Kubernetes MCP Server 的接入与本地集群连通步骤 |

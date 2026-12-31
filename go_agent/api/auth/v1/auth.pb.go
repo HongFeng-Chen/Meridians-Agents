@@ -281,6 +281,159 @@ func (*EmptyReply) Descriptor() ([]byte, []int) {
 	return file_auth_v1_auth_proto_rawDescGZIP(), []int{3}
 }
 
+type GetIdentityRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetIdentityRequest) Reset() {
+	*x = GetIdentityRequest{}
+	mi := &file_auth_v1_auth_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetIdentityRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetIdentityRequest) ProtoMessage() {}
+
+func (x *GetIdentityRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_auth_v1_auth_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetIdentityRequest.ProtoReflect.Descriptor instead.
+func (*GetIdentityRequest) Descriptor() ([]byte, []int) {
+	return file_auth_v1_auth_proto_rawDescGZIP(), []int{4}
+}
+
+// IdentityReply V2 当前身份：issuer + client_id + subject_id 唯一标识调用方。
+type IdentityReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Issuer        string                 `protobuf:"bytes,1,opt,name=issuer,proto3" json:"issuer,omitempty"`
+	ClientId      string                 `protobuf:"bytes,2,opt,name=client_id,proto3" json:"client_id,omitempty"`
+	SubjectId     string                 `protobuf:"bytes,3,opt,name=subject_id,proto3" json:"subject_id,omitempty"`
+	TenantId      string                 `protobuf:"bytes,4,opt,name=tenant_id,proto3" json:"tenant_id,omitempty"`
+	Roles         []string               `protobuf:"bytes,5,rep,name=roles,proto3" json:"roles,omitempty"`
+	Scopes        []string               `protobuf:"bytes,6,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	Departments   []string               `protobuf:"bytes,7,rep,name=departments,proto3" json:"departments,omitempty"`
+	AuthType      string                 `protobuf:"bytes,8,opt,name=auth_type,proto3" json:"auth_type,omitempty"`
+	IdentityKey   string                 `protobuf:"bytes,9,opt,name=identity_key,proto3" json:"identity_key,omitempty"`
+	IsAdmin       bool                   `protobuf:"varint,10,opt,name=is_admin,proto3" json:"is_admin,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IdentityReply) Reset() {
+	*x = IdentityReply{}
+	mi := &file_auth_v1_auth_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IdentityReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IdentityReply) ProtoMessage() {}
+
+func (x *IdentityReply) ProtoReflect() protoreflect.Message {
+	mi := &file_auth_v1_auth_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IdentityReply.ProtoReflect.Descriptor instead.
+func (*IdentityReply) Descriptor() ([]byte, []int) {
+	return file_auth_v1_auth_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *IdentityReply) GetIssuer() string {
+	if x != nil {
+		return x.Issuer
+	}
+	return ""
+}
+
+func (x *IdentityReply) GetClientId() string {
+	if x != nil {
+		return x.ClientId
+	}
+	return ""
+}
+
+func (x *IdentityReply) GetSubjectId() string {
+	if x != nil {
+		return x.SubjectId
+	}
+	return ""
+}
+
+func (x *IdentityReply) GetTenantId() string {
+	if x != nil {
+		return x.TenantId
+	}
+	return ""
+}
+
+func (x *IdentityReply) GetRoles() []string {
+	if x != nil {
+		return x.Roles
+	}
+	return nil
+}
+
+func (x *IdentityReply) GetScopes() []string {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
+}
+
+func (x *IdentityReply) GetDepartments() []string {
+	if x != nil {
+		return x.Departments
+	}
+	return nil
+}
+
+func (x *IdentityReply) GetAuthType() string {
+	if x != nil {
+		return x.AuthType
+	}
+	return ""
+}
+
+func (x *IdentityReply) GetIdentityKey() string {
+	if x != nil {
+		return x.IdentityKey
+	}
+	return ""
+}
+
+func (x *IdentityReply) GetIsAdmin() bool {
+	if x != nil {
+		return x.IsAdmin
+	}
+	return false
+}
+
 var File_auth_v1_auth_proto protoreflect.FileDescriptor
 
 const file_auth_v1_auth_proto_rawDesc = "" +
@@ -305,10 +458,27 @@ const file_auth_v1_auth_proto_rawDesc = "" +
 	"\x05email\x18\x05 \x01(\tR\x05email\x12\x16\n" +
 	"\x06source\x18\x06 \x01(\tR\x06source\"\f\n" +
 	"\n" +
-	"EmptyReply2\xa1\x01\n" +
+	"EmptyReply\"\x14\n" +
+	"\x12GetIdentityRequest\"\xb1\x02\n" +
+	"\rIdentityReply\x12\x16\n" +
+	"\x06issuer\x18\x01 \x01(\tR\x06issuer\x12\x1c\n" +
+	"\tclient_id\x18\x02 \x01(\tR\tclient_id\x12\x1e\n" +
+	"\n" +
+	"subject_id\x18\x03 \x01(\tR\n" +
+	"subject_id\x12\x1c\n" +
+	"\ttenant_id\x18\x04 \x01(\tR\ttenant_id\x12\x14\n" +
+	"\x05roles\x18\x05 \x03(\tR\x05roles\x12\x16\n" +
+	"\x06scopes\x18\x06 \x03(\tR\x06scopes\x12 \n" +
+	"\vdepartments\x18\a \x03(\tR\vdepartments\x12\x1c\n" +
+	"\tauth_type\x18\b \x01(\tR\tauth_type\x12\"\n" +
+	"\fidentity_key\x18\t \x01(\tR\fidentity_key\x12\x1a\n" +
+	"\bis_admin\x18\n" +
+	" \x01(\bR\bis_admin2\xf9\x01\n" +
 	"\vAuthService\x12O\n" +
 	"\x05Login\x12\x15.auth.v1.LoginRequest\x1a\x13.auth.v1.LoginReply\"\x1a\x82\xd3\xe4\x93\x02\x14:\x01*\"\x0f/api/auth/login\x12A\n" +
-	"\x02Me\x12\x13.auth.v1.EmptyReply\x1a\x10.auth.v1.MeReply\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/api/auth/meB\x19Z\x17go_agent/api/auth/v1;v1b\x06proto3"
+	"\x02Me\x12\x13.auth.v1.EmptyReply\x1a\x10.auth.v1.MeReply\"\x14\x82\xd3\xe4\x93\x02\x0e\x12\f/api/auth/me\x12V\n" +
+	"\vGetIdentity\x12\x1b.auth.v1.GetIdentityRequest\x1a\x16.auth.v1.IdentityReply\"\x12\x82\xd3\xe4\x93\x02\f\x12\n" +
+	"/api/v2/meB\x19Z\x17go_agent/api/auth/v1;v1b\x06proto3"
 
 var (
 	file_auth_v1_auth_proto_rawDescOnce sync.Once
@@ -322,20 +492,24 @@ func file_auth_v1_auth_proto_rawDescGZIP() []byte {
 	return file_auth_v1_auth_proto_rawDescData
 }
 
-var file_auth_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_auth_v1_auth_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_auth_v1_auth_proto_goTypes = []any{
-	(*LoginRequest)(nil), // 0: auth.v1.LoginRequest
-	(*LoginReply)(nil),   // 1: auth.v1.LoginReply
-	(*MeReply)(nil),      // 2: auth.v1.MeReply
-	(*EmptyReply)(nil),   // 3: auth.v1.EmptyReply
+	(*LoginRequest)(nil),       // 0: auth.v1.LoginRequest
+	(*LoginReply)(nil),         // 1: auth.v1.LoginReply
+	(*MeReply)(nil),            // 2: auth.v1.MeReply
+	(*EmptyReply)(nil),         // 3: auth.v1.EmptyReply
+	(*GetIdentityRequest)(nil), // 4: auth.v1.GetIdentityRequest
+	(*IdentityReply)(nil),      // 5: auth.v1.IdentityReply
 }
 var file_auth_v1_auth_proto_depIdxs = []int32{
 	0, // 0: auth.v1.AuthService.Login:input_type -> auth.v1.LoginRequest
 	3, // 1: auth.v1.AuthService.Me:input_type -> auth.v1.EmptyReply
-	1, // 2: auth.v1.AuthService.Login:output_type -> auth.v1.LoginReply
-	2, // 3: auth.v1.AuthService.Me:output_type -> auth.v1.MeReply
-	2, // [2:4] is the sub-list for method output_type
-	0, // [0:2] is the sub-list for method input_type
+	4, // 2: auth.v1.AuthService.GetIdentity:input_type -> auth.v1.GetIdentityRequest
+	1, // 3: auth.v1.AuthService.Login:output_type -> auth.v1.LoginReply
+	2, // 4: auth.v1.AuthService.Me:output_type -> auth.v1.MeReply
+	5, // 5: auth.v1.AuthService.GetIdentity:output_type -> auth.v1.IdentityReply
+	3, // [3:6] is the sub-list for method output_type
+	0, // [0:3] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name
@@ -352,7 +526,7 @@ func file_auth_v1_auth_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_auth_v1_auth_proto_rawDesc), len(file_auth_v1_auth_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

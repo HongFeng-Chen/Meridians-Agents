@@ -17,10 +17,13 @@ var _ = new(context.Context)
 
 const _ = http.SupportPackageIsVersion3
 
+const OperationAuthServiceGetIdentity = "/auth.v1.AuthService/GetIdentity"
 const OperationAuthServiceLogin = "/auth.v1.AuthService/Login"
 const OperationAuthServiceMe = "/auth.v1.AuthService/Me"
 
 type AuthServiceHTTPServer interface {
+	// GetIdentity GetIdentity V2 当前身份（外部身份归一化后的 Principal 全量视图）。
+	GetIdentity(context.Context, *GetIdentityRequest) (*IdentityReply, error)
 	// Login Login 用户名密码登录；认证未开启 login 时返回 404。
 	// 这是公开端点（白名单直通），失败统一 401 不区分原因。
 	Login(context.Context, *LoginRequest) (*LoginReply, error)
@@ -32,6 +35,7 @@ func RegisterAuthServiceHTTPServer(s *http.Server, srv AuthServiceHTTPServer) {
 	r := s.Route("/")
 	r.Handle("POST", "/api/auth/login", _AuthService_Login0_HTTP_Handler(srv))
 	r.Handle("GET", "/api/auth/me", _AuthService_Me0_HTTP_Handler(srv))
+	r.Handle("GET", "/api/v2/me", _AuthService_GetIdentity0_HTTP_Handler(srv))
 }
 
 func _AuthService_Login0_HTTP_Handler(srv AuthServiceHTTPServer) func(ctx http.Context) error {
@@ -72,7 +76,28 @@ func _AuthService_Me0_HTTP_Handler(srv AuthServiceHTTPServer) func(ctx http.Cont
 	}
 }
 
+func _AuthService_GetIdentity0_HTTP_Handler(srv AuthServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in GetIdentityRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationAuthServiceGetIdentity)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.GetIdentity(ctx, req.(*GetIdentityRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*IdentityReply)
+		return ctx.Result(200, reply)
+	}
+}
+
 type AuthServiceHTTPClient interface {
+	// GetIdentity GetIdentity V2 当前身份（外部身份归一化后的 Principal 全量视图）。
+	GetIdentity(ctx context.Context, req *GetIdentityRequest, opts ...http.CallOption) (rsp *IdentityReply, err error)
 	// Login Login 用户名密码登录；认证未开启 login 时返回 404。
 	// 这是公开端点（白名单直通），失败统一 401 不区分原因。
 	Login(ctx context.Context, req *LoginRequest, opts ...http.CallOption) (rsp *LoginReply, err error)
@@ -86,6 +111,23 @@ type AuthServiceHTTPClientImpl struct {
 
 func NewAuthServiceHTTPClient(client *http.Client) AuthServiceHTTPClient {
 	return &AuthServiceHTTPClientImpl{client}
+}
+
+// GetIdentity GetIdentity V2 当前身份（外部身份归一化后的 Principal 全量视图）。
+func (c *AuthServiceHTTPClientImpl) GetIdentity(ctx context.Context, in *GetIdentityRequest, opts ...http.CallOption) (*IdentityReply, error) {
+	var out IdentityReply
+	pattern := "/api/v2/me"
+	path := http.BuildPath(pattern, in, http.WithQueryParams())
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.Operation(OperationAuthServiceGetIdentity),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // Login Login 用户名密码登录；认证未开启 login 时返回 404。

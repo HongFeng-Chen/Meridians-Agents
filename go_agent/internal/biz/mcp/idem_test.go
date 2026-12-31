@@ -239,7 +239,6 @@ func TestCallToolIdemFailureNotCached(t *testing.T) {
 	require.True(t, r3.Replayed)
 }
 
-
 // 工具未开启幂等设置时：即使带幂等键，每次调用也照常执行、不落记录。
 func TestCallToolIdemDisabledByToolPolicy(t *testing.T) {
 	var mu sync.Mutex

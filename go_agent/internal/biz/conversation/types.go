@@ -29,9 +29,9 @@ var ValidRoles = []string{RoleUser, RoleAssistant}
 type Conversation struct {
 	ID string `json:"id"`
 	// UserID 归属用户（隔离键）：非空且与当前请求身份不一致时拒绝访问
-	UserID       string    `json:"user_id"`
-	Title        string    `json:"title"`
-	AgentKey     string    `json:"agent_key"` // 默认会话 Agent（可空）
+	UserID   string `json:"user_id"`
+	Title    string `json:"title"`
+	AgentKey string `json:"agent_key"` // 默认会话 Agent（可空）
 	// LLMSource 会话级默认 LLM 数据源名（空 = 跟随全局默认链路）。
 	// 只影响本会话内的对话编排调用；Agent 任务按各自定义执行，
 	// 设置/切换不修改全局数据源配置。

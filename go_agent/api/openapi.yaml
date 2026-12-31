@@ -6,6 +6,51 @@ info:
     title: ""
     version: 0.0.1
 paths:
+    /api/admin/audits:
+        get:
+            tags:
+                - AuditService
+            description: ListAudits 按动作 / 结果 / 资源 / 用户 / 时间范围查询审计事件。
+            operationId: AuditService_ListAudits
+            parameters:
+                - name: action
+                  in: query
+                  schema:
+                    type: string
+                - name: result
+                  in: query
+                  schema:
+                    type: string
+                - name: resource
+                  in: query
+                  schema:
+                    type: string
+                - name: user
+                  in: query
+                  description: 用户名（对应记录里的 user_id）
+                  schema:
+                    type: string
+                - name: since
+                  in: query
+                  description: RFC3339 或相对时间（24h / 7d）
+                  schema:
+                    type: string
+                - name: until
+                  in: query
+                  description: RFC3339 或相对时间（24h / 7d）
+                  schema:
+                    type: string
+                - name: limit
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/audit.v1.ListAuditsReply'
     /api/admin/docs:
         get:
             tags:
@@ -2475,6 +2520,98 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/mcp.v1.MCPStats'
+    /api/mcp/tool-approvals:
+        get:
+            tags:
+                - MCPService
+            description: ListToolApprovals 待审批 / 已处理审批单列表（管理面）。
+            operationId: MCPService_ListToolApprovals
+            parameters:
+                - name: status
+                  in: query
+                  description: pending | approved | denied | expired | consumed；空表示全部
+                  schema:
+                    type: string
+                - name: limit
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/mcp.v1.ListToolApprovalsReply'
+    /api/mcp/tool-approvals/{id}:
+        get:
+            tags:
+                - MCPService
+            description: GetToolApproval 审批单详情。
+            operationId: MCPService_GetToolApproval
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/mcp.v1.ToolApproval'
+    /api/mcp/tool-approvals/{id}/approve:
+        post:
+            tags:
+                - MCPService
+            description: ApproveToolApproval 批准审批单（批准后调用方带审批令牌重放原调用）。
+            operationId: MCPService_ApproveToolApproval
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/mcp.v1.ApproveToolApprovalRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/mcp.v1.ToolApproval'
+    /api/mcp/tool-approvals/{id}/deny:
+        post:
+            tags:
+                - MCPService
+            description: DenyToolApproval 驳回审批单。
+            operationId: MCPService_DenyToolApproval
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/mcp.v1.DenyToolApprovalRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/mcp.v1.ToolApproval'
     /api/mcp/tools:
         get:
             tags:
@@ -4113,6 +4250,899 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/rag.v1.UploadAndIngestReply'
+    /api/v2/agents/shares:
+        get:
+            tags:
+                - ResourceService
+            description: ListAgentShares Agent 可使用人员列表。
+            operationId: ResourceService_ListAgentShares
+            parameters:
+                - name: agent_key
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.ShareUsersReply'
+        post:
+            tags:
+                - ResourceService
+            description: GrantAgentShare 共享 Agent 给同租户用户（read + execute）。
+            operationId: ResourceService_GrantAgentShare
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/resource.v1.GrantAgentShareRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.OkReply'
+        delete:
+            tags:
+                - ResourceService
+            description: RevokeAgentShare 撤销 Agent 共享。
+            operationId: ResourceService_RevokeAgentShare
+            parameters:
+                - name: agent_key
+                  in: query
+                  schema:
+                    type: string
+                - name: username
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.DeletedReply'
+    /api/v2/agents/snapshots:
+        get:
+            tags:
+                - OpsService
+            description: ListAgentSnapshots Agent 配置快照列表。
+            operationId: OpsService_ListAgentSnapshots
+            parameters:
+                - name: agent_id
+                  in: query
+                  schema:
+                    type: string
+                - name: limit
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ops.v1.AgentSnapshotsReply'
+        post:
+            tags:
+                - OpsService
+            description: PublishAgentSnapshot 为指定 Agent 生成并发布新快照。
+            operationId: OpsService_PublishAgentSnapshot
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ops.v1.PublishAgentSnapshotRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ops.v1.AgentSnapshot'
+    /api/v2/ingest:
+        post:
+            tags:
+                - RagService
+            description: IngestWithProgress 文本入库（V2）：多带 progress_id，入库期间由前端轮询进度。
+            operationId: RagService_IngestWithProgress
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/rag.v1.IngestWithProgressRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/rag.v1.IngestResult'
+    /api/v2/ingest-progress:
+        get:
+            tags:
+                - RagService
+            description: GetIngestProgress 查询入库执行进度（V2 前端步骤条轮询）。
+            operationId: RagService_GetIngestProgress
+            parameters:
+                - name: id
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/rag.v1.IngestProgressReply'
+    /api/v2/ingest-url:
+        post:
+            tags:
+                - RagService
+            description: IngestUrlWithProgress 在线 URL 导入（V2）：多带 progress_id。
+            operationId: RagService_IngestUrlWithProgress
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/rag.v1.IngestUrlWithProgressRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/rag.v1.IngestResult'
+    /api/v2/mcp/shares:
+        get:
+            tags:
+                - ResourceService
+            description: ListMCPShares MCP 服务可使用人员列表。
+            operationId: ResourceService_ListMCPShares
+            parameters:
+                - name: server_name
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.ShareUsersReply'
+        post:
+            tags:
+                - ResourceService
+            description: GrantMCPShare 共享 MCP 服务给同租户用户（read + execute）。
+            operationId: ResourceService_GrantMCPShare
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/resource.v1.GrantMCPShareRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.OkReply'
+        delete:
+            tags:
+                - ResourceService
+            description: RevokeMCPShare 撤销 MCP 服务共享。
+            operationId: ResourceService_RevokeMCPShare
+            parameters:
+                - name: server_name
+                  in: query
+                  schema:
+                    type: string
+                - name: username
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.DeletedReply'
+    /api/v2/me:
+        get:
+            tags:
+                - AuthService
+            description: GetIdentity V2 当前身份（外部身份归一化后的 Principal 全量视图）。
+            operationId: AuthService_GetIdentity
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/auth.v1.IdentityReply'
+    /api/v2/resources:
+        get:
+            tags:
+                - ResourceService
+            description: ListResources 可见资源列表（space_id / type / owner 过滤）。
+            operationId: ResourceService_ListResources
+            parameters:
+                - name: space_id
+                  in: query
+                  schema:
+                    type: string
+                - name: type
+                  in: query
+                  schema:
+                    type: string
+                - name: owner
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.ResourceListReply'
+        post:
+            tags:
+                - ResourceService
+            description: CreateResource 登记资源元数据。
+            operationId: ResourceService_CreateResource
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/resource.v1.Resource'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.Resource'
+        delete:
+            tags:
+                - ResourceService
+            description: DeleteResource 删除资源（仅归属人或 manage_permission）。
+            operationId: ResourceService_DeleteResource
+            parameters:
+                - name: resource_id
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.DeletedReply'
+        patch:
+            tags:
+                - ResourceService
+            description: UpdateResource 更新元数据并追加版本快照。
+            operationId: ResourceService_UpdateResource
+            parameters:
+                - name: resource_id
+                  in: query
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/resource.v1.Resource'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.Resource'
+    /api/v2/resources/check:
+        post:
+            tags:
+                - ResourceService
+            description: CheckResource 资源授权判定。
+            operationId: ResourceService_CheckResource
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/resource.v1.CheckResourceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.CheckResourceReply'
+    /api/v2/resources/detail:
+        get:
+            tags:
+                - ResourceService
+            description: GetResource 资源详情（需要 read 权限）。
+            operationId: ResourceService_GetResource
+            parameters:
+                - name: resource_id
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.Resource'
+    /api/v2/resources/grants:
+        get:
+            tags:
+                - ResourceService
+            description: ListResourceGrants 显式授权清单（需要 manage_permission）。
+            operationId: ResourceService_ListResourceGrants
+            parameters:
+                - name: resource_id
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.ResourceGrantsReply'
+        post:
+            tags:
+                - ResourceService
+            description: GrantResource 显式授权。
+            operationId: ResourceService_GrantResource
+            parameters:
+                - name: resource_id
+                  in: query
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/resource.v1.ResourceGrant'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.OkReply'
+        delete:
+            tags:
+                - ResourceService
+            description: RevokeResource 撤销显式授权。
+            operationId: ResourceService_RevokeResource
+            parameters:
+                - name: resource_id
+                  in: query
+                  schema:
+                    type: string
+                - name: principal_type
+                  in: query
+                  schema:
+                    type: string
+                - name: principal_id
+                  in: query
+                  schema:
+                    type: string
+                - name: action
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.DeletedReply'
+    /api/v2/resources/versions:
+        get:
+            tags:
+                - ResourceService
+            description: ListResourceVersions 版本历史。
+            operationId: ResourceService_ListResourceVersions
+            parameters:
+                - name: resource_id
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.ResourceVersionsReply'
+    /api/v2/skills/shares:
+        get:
+            tags:
+                - ResourceService
+            description: ListSkillShares 技能可使用人员列表。
+            operationId: ResourceService_ListSkillShares
+            parameters:
+                - name: skill_name
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.ShareUsersReply'
+        post:
+            tags:
+                - ResourceService
+            description: GrantSkillShare 共享技能给同租户用户（read + execute）。
+            operationId: ResourceService_GrantSkillShare
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/resource.v1.GrantSkillShareRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.OkReply'
+        delete:
+            tags:
+                - ResourceService
+            description: RevokeSkillShare 撤销技能共享。
+            operationId: ResourceService_RevokeSkillShare
+            parameters:
+                - name: skill_name
+                  in: query
+                  schema:
+                    type: string
+                - name: username
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/resource.v1.DeletedReply'
+    /api/v2/spaces:
+        get:
+            tags:
+                - SpaceService
+            description: ListSpaces 全部可见空间（含保留空间与自定义空间）。
+            operationId: SpaceService_ListSpaces
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/space.v1.SpaceListReply'
+        post:
+            tags:
+                - SpaceService
+            description: CreateSpace 创建空间。
+            operationId: SpaceService_CreateSpace
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/space.v1.SpaceCreateRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/space.v1.Space'
+        delete:
+            tags:
+                - SpaceService
+            description: DeleteSpace 删除空间。
+            operationId: SpaceService_DeleteSpace
+            parameters:
+                - name: space_id
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/space.v1.DeletedReply'
+        patch:
+            tags:
+                - SpaceService
+            description: UpdateSpace 更新空间元数据或移动子树。
+            operationId: SpaceService_UpdateSpace
+            parameters:
+                - name: space_id
+                  in: query
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/space.v1.SpacePatch'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/space.v1.Space'
+    /api/v2/spaces/children:
+        get:
+            tags:
+                - SpaceService
+            description: ListSpaceChildren 子空间列表。
+            operationId: SpaceService_ListSpaceChildren
+            parameters:
+                - name: space_id
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/space.v1.SpaceListReply'
+    /api/v2/spaces/detail:
+        get:
+            tags:
+                - SpaceService
+            description: GetSpace 空间详情。
+            operationId: SpaceService_GetSpace
+            parameters:
+                - name: space_id
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/space.v1.Space'
+    /api/v2/spaces/documents:
+        patch:
+            tags:
+                - SpaceService
+            description: MoveDoc 把文档移动到目标空间（文档可写 + 目标空间可管理）。
+            operationId: SpaceService_MoveDoc
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/space.v1.MoveDocRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/rag.v1.Document'
+    /api/v2/spaces/documents/sync-index:
+        post:
+            tags:
+                - SpaceService
+            description: SyncDocIndex 补建文档缺失的索引（仅向量 → 补图谱；仅图谱 → 补向量）。
+            operationId: SpaceService_SyncDocIndex
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/space.v1.SyncDocIndexRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/rag.v1.IngestResult'
+    /api/v2/spaces/reorder:
+        patch:
+            tags:
+                - SpaceService
+            description: ReorderSpaces 兄弟空间重排（ordered_ids 顺序即展示顺序）。
+            operationId: SpaceService_ReorderSpaces
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/space.v1.ReorderSpacesRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/space.v1.ReorderSpacesReply'
+    /api/v2/spaces/shares:
+        get:
+            tags:
+                - SpaceService
+            description: ListSpaceShares 空间显式授权清单。
+            operationId: SpaceService_ListSpaceShares
+            parameters:
+                - name: space_id
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/space.v1.SpaceSharesReply'
+        post:
+            tags:
+                - SpaceService
+            description: GrantSpaceShare 授予空间权限。
+            operationId: SpaceService_GrantSpaceShare
+            parameters:
+                - name: space_id
+                  in: query
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/space.v1.ShareGrant'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/space.v1.OkReply'
+        delete:
+            tags:
+                - SpaceService
+            description: RevokeSpaceShare 撤销空间授权。
+            operationId: SpaceService_RevokeSpaceShare
+            parameters:
+                - name: share_id
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/space.v1.DeletedReply'
+    /api/v2/tasks/dead-letters:
+        get:
+            tags:
+                - OpsService
+            description: ListDeadLetters 重试次数用尽仍失败的任务。
+            operationId: OpsService_ListDeadLetters
+            parameters:
+                - name: limit
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ops.v1.DeadLettersReply'
+    /api/v2/tasks/detail:
+        get:
+            tags:
+                - OpsService
+            description: GetTaskDetail 任务执行视图（snapshot_id / delegated_caps / trace_id）。
+            operationId: OpsService_GetTaskDetail
+            parameters:
+                - name: id
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ops.v1.TaskDetailReply'
+    /api/v2/tasks/leases:
+        get:
+            tags:
+                - OpsService
+            description: ListLeases 运行中任务的租约视图（排查「卡在 running」）。
+            operationId: OpsService_ListLeases
+            parameters:
+                - name: limit
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ops.v1.TaskLeasesReply'
+    /api/v2/traces:
+        get:
+            tags:
+                - TraceService
+            description: ListTraces 查询 trace 列表（按 task_id 过滤或浏览全局链路）。
+            operationId: TraceService_ListTraces
+            parameters:
+                - name: task_id
+                  in: query
+                  description: 按任务过滤（等价于按任务归属校验，普通用户只能看自己租户的任务）
+                  schema:
+                    type: string
+                - name: name
+                  in: query
+                  description: 根 span 名称前缀过滤（如 "harness"）
+                  schema:
+                    type: string
+                - name: limit
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/trace.v1.ListTracesReply'
+    /api/v2/traces/detail:
+        get:
+            tags:
+                - TraceService
+            description: GetTrace 按 trace_id 精确取单条 trace。
+            operationId: TraceService_GetTrace
+            parameters:
+                - name: trace_id
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/trace.v1.Trace'
+    /api/v2/usage/records:
+        post:
+            tags:
+                - UsageService
+            description: RecordUsage 记录一次用量（worker / 网关 / 业务侧调用）。
+            operationId: UsageService_RecordUsage
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/usage.v1.UsageRecord'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/usage.v1.UsageRecord'
+    /api/v2/usage/summary:
+        get:
+            tags:
+                - UsageService
+            description: SummaryUsage 用量聚合查询。
+            operationId: UsageService_SummaryUsage
+            parameters:
+                - name: agent_id
+                  in: query
+                  schema:
+                    type: string
+                - name: subject_id
+                  in: query
+                  schema:
+                    type: string
+                - name: task_id
+                  in: query
+                  schema:
+                    type: string
+                - name: ref_kind
+                  in: query
+                  schema:
+                    type: string
+                - name: ref_id
+                  in: query
+                  schema:
+                    type: string
+                - name: group_by
+                  in: query
+                  schema:
+                    type: string
+                - name: kind
+                  in: query
+                  schema:
+                    type: string
+                - name: since
+                  in: query
+                  schema:
+                    type: string
+                - name: until
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/usage.v1.UsageSummaryReply'
+    /api/v2/workers:
+        get:
+            tags:
+                - OpsService
+            description: ListWorkers 执行体列表（在线 / 容量 / 心跳）。
+            operationId: OpsService_ListWorkers
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ops.v1.WorkersReply'
     /v1/todos/create:
         post:
             tags:
@@ -5230,6 +6260,84 @@ components:
                     type: boolean
                 is_default:
                     type: boolean
+        audit.v1.AuditEvent:
+            type: object
+            properties:
+                id:
+                    type: string
+                ts:
+                    type: string
+                action:
+                    type: string
+                result:
+                    type: string
+                    description: allowed | denied | error
+                resource:
+                    type: string
+                resource_id:
+                    type: string
+                risk:
+                    type: string
+                user_id:
+                    type: string
+                tenant_id:
+                    type: string
+                auth_type:
+                    type: string
+                admin:
+                    type: boolean
+                local:
+                    type: boolean
+                ip:
+                    type: string
+                detail:
+                    type: string
+                    description: 附加信息（JSON 文本）
+                trace_id:
+                    type: string
+                latency_ms:
+                    type: string
+            description: AuditEvent 一条审计事件（落库记录原样返回）。
+        audit.v1.ListAuditsReply:
+            type: object
+            properties:
+                events:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/audit.v1.AuditEvent'
+                total:
+                    type: integer
+                    format: int32
+        auth.v1.IdentityReply:
+            type: object
+            properties:
+                issuer:
+                    type: string
+                client_id:
+                    type: string
+                subject_id:
+                    type: string
+                tenant_id:
+                    type: string
+                roles:
+                    type: array
+                    items:
+                        type: string
+                scopes:
+                    type: array
+                    items:
+                        type: string
+                departments:
+                    type: array
+                    items:
+                        type: string
+                auth_type:
+                    type: string
+                identity_key:
+                    type: string
+                is_admin:
+                    type: boolean
+            description: IdentityReply V2 当前身份：issuer + client_id + subject_id 唯一标识调用方。
         auth.v1.LoginReply:
             type: object
             properties:
@@ -6540,6 +7648,15 @@ components:
                 created_at:
                     type: string
             description: VideoGenRecord 视频生成任务记录
+        mcp.v1.ApproveToolApprovalRequest:
+            required:
+                - id
+            type: object
+            properties:
+                id:
+                    type: string
+                comment:
+                    type: string
         mcp.v1.CallMCPToolReply:
             type: object
             properties:
@@ -6618,6 +7735,15 @@ components:
                     type: string
                 deleted:
                     type: boolean
+        mcp.v1.DenyToolApprovalRequest:
+            required:
+                - id
+            type: object
+            properties:
+                id:
+                    type: string
+                comment:
+                    type: string
         mcp.v1.ListMCPNamespacesReply:
             type: object
             properties:
@@ -6642,6 +7768,16 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/mcp.v1.MCPTool'
+                total:
+                    type: integer
+                    format: int32
+        mcp.v1.ListToolApprovalsReply:
+            type: object
+            properties:
+                approvals:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/mcp.v1.ToolApproval'
                 total:
                     type: integer
                     format: int32
@@ -6971,6 +8107,44 @@ components:
                     type: string
                 enabled:
                     type: boolean
+        mcp.v1.ToolApproval:
+            type: object
+            properties:
+                id:
+                    type: string
+                tool_id:
+                    type: string
+                tool_name:
+                    type: string
+                    description: 工具唯一名（namespace__tool_name）
+                mcp_server_id:
+                    type: string
+                risk:
+                    type: string
+                    description: 风险等级：low | medium | high | critical
+                user_id:
+                    type: string
+                tenant_id:
+                    type: string
+                args_digest:
+                    type: string
+                    description: 调用参数指纹（审批绑定到具体参数，改参数需重新申请）
+                args_brief:
+                    type: string
+                    description: 参数摘要（截断展示）
+                status:
+                    type: string
+                requested_at:
+                    type: string
+                expires_at:
+                    type: string
+                decided_at:
+                    type: string
+                decided_by:
+                    type: string
+                comment:
+                    type: string
+            description: "ToolApproval 高危工具调用的人工审批单。\r\n 状态：pending | approved | denied | expired | consumed；审批令牌一次性且绑定参数指纹。"
         mcp.v1.UpdateMCPServerRequest:
             required:
                 - id
@@ -7553,6 +8727,214 @@ components:
                     type: string
                 enabled:
                     type: boolean
+        ops.v1.AgentSnapshot:
+            type: object
+            properties:
+                id:
+                    type: string
+                agent_def_id:
+                    type: string
+                agent_key:
+                    type: string
+                version:
+                    type: integer
+                    format: int32
+                checksum:
+                    type: string
+                config:
+                    type: string
+                deps:
+                    type: string
+                created_at:
+                    type: string
+            description: AgentSnapshot Agent 配置快照。
+        ops.v1.AgentSnapshotsReply:
+            type: object
+            properties:
+                snapshots:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ops.v1.AgentSnapshot'
+                total:
+                    type: integer
+                    format: int32
+        ops.v1.DeadLettersReply:
+            type: object
+            properties:
+                tasks:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ops.v1.Task'
+                total:
+                    type: integer
+                    format: int32
+        ops.v1.LeaseView:
+            type: object
+            properties:
+                task_id:
+                    type: string
+                agent_key:
+                    type: string
+                title:
+                    type: string
+                attempt:
+                    type: integer
+                    format: int32
+                lease_owner:
+                    type: string
+                lease_expires_at:
+                    type: string
+                deadline_at:
+                    type: string
+                started_at:
+                    type: string
+                tenant_id:
+                    type: string
+            description: LeaseView 运行中任务的租约视图。
+        ops.v1.PublishAgentSnapshotRequest:
+            type: object
+            properties:
+                agent_id:
+                    type: string
+        ops.v1.Task:
+            type: object
+            properties:
+                id:
+                    type: string
+                agent_def_id:
+                    type: string
+                agent_key:
+                    type: string
+                title:
+                    type: string
+                input:
+                    type: string
+                status:
+                    type: string
+                progress:
+                    type: integer
+                    format: int32
+                result:
+                    type: string
+                error_msg:
+                    type: string
+                parent_task_id:
+                    type: string
+                depth:
+                    type: integer
+                    format: int32
+                conv_id:
+                    type: string
+                user_id:
+                    type: string
+                tenant_id:
+                    type: string
+                snapshot_id:
+                    type: string
+                delegated_caps:
+                    type: array
+                    items:
+                        type: string
+                attempt:
+                    type: integer
+                    format: int32
+                max_attempts:
+                    type: integer
+                    format: int32
+                lease_owner:
+                    type: string
+                lease_expires_at:
+                    type: string
+                deadline_at:
+                    type: string
+                next_attempt_at:
+                    type: string
+                dead_letter_reason:
+                    type: string
+                trace_id:
+                    type: string
+                created_at:
+                    type: string
+                started_at:
+                    type: string
+                finished_at:
+                    type: string
+                archived:
+                    type: boolean
+            description: Task 任务行（死信列表用，字段与 agentfactory.Task 的 JSON 一一对应）。
+        ops.v1.TaskDetailReply:
+            type: object
+            properties:
+                task_id:
+                    type: string
+                agent_key:
+                    type: string
+                status:
+                    type: string
+                snapshot_id:
+                    type: string
+                delegated_caps:
+                    type: array
+                    items:
+                        type: string
+                depth:
+                    type: integer
+                    format: int32
+                parent_task_id:
+                    type: string
+                attempt:
+                    type: integer
+                    format: int32
+                trace_id:
+                    type: string
+        ops.v1.TaskLeasesReply:
+            type: object
+            properties:
+                leases:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ops.v1.LeaseView'
+                total:
+                    type: integer
+                    format: int32
+        ops.v1.Worker:
+            type: object
+            properties:
+                key:
+                    type: string
+                host:
+                    type: string
+                capacity:
+                    type: integer
+                    format: int32
+                running:
+                    type: integer
+                    format: int32
+                status:
+                    type: string
+                    description: online | draining | offline
+                started_at:
+                    type: string
+                heartbeat_at:
+                    type: string
+                expires_at:
+                    type: string
+                alive:
+                    type: boolean
+            description: Worker 执行体实例。
+        ops.v1.WorkersReply:
+            type: object
+            properties:
+                workers:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ops.v1.Worker'
+                total:
+                    type: integer
+                    format: int32
+                online:
+                    type: integer
+                    format: int32
         prompt.v1.ActivatePromptRequest:
             required:
                 - key
@@ -8243,6 +9625,27 @@ components:
                     description: RRF 融合后的相关度得分
                     format: float
             description: Hit 一条检索命中（向量分块）。
+        rag.v1.IngestProgress:
+            type: object
+            properties:
+                step:
+                    type: string
+                detail:
+                    type: string
+                done:
+                    type: boolean
+                error:
+                    type: string
+                updated_at:
+                    type: string
+            description: IngestProgress 入库进度（前端步骤条数据源）。
+        rag.v1.IngestProgressReply:
+            type: object
+            properties:
+                found:
+                    type: boolean
+                progress:
+                    $ref: '#/components/schemas/rag.v1.IngestProgress'
         rag.v1.IngestRequest:
             required:
                 - text
@@ -8330,6 +9733,41 @@ components:
                     type: string
                     description: 目标知识空间：留空按 scope 落到个人保留空间；指定时要求对空间有管理权
             description: IngestUrlRequest 在线 URL 导入：服务端拉取网页正文并入库。
+        rag.v1.IngestUrlWithProgressRequest:
+            type: object
+            properties:
+                url:
+                    type: string
+                doc_id:
+                    type: string
+                source:
+                    type: string
+                mode:
+                    type: string
+                space_id:
+                    type: string
+                progress_id:
+                    type: string
+            description: IngestUrlWithProgressRequest 在线 URL 导入（带进度 ID）。
+        rag.v1.IngestWithProgressRequest:
+            type: object
+            properties:
+                doc_id:
+                    type: string
+                source:
+                    type: string
+                text:
+                    type: string
+                mode:
+                    type: string
+                scope:
+                    type: string
+                space_id:
+                    type: string
+                progress_id:
+                    type: string
+                    description: 前端自生成的进度 ID；留空则不上报进度
+            description: IngestWithProgressRequest 文本入库（带进度 ID）。
         rag.v1.ListDocsReply:
             type: object
             properties:
@@ -8467,6 +9905,176 @@ components:
                     type: integer
                     description: 替换掉的旧版本行数（见 IngestResult.purged）
                     format: int32
+        resource.v1.CheckResourceReply:
+            type: object
+            properties:
+                allowed:
+                    type: boolean
+                action:
+                    type: string
+        resource.v1.CheckResourceRequest:
+            type: object
+            properties:
+                resource_id:
+                    type: string
+                action:
+                    type: string
+        resource.v1.DeletedReply:
+            type: object
+            properties:
+                deleted:
+                    type: boolean
+        resource.v1.Grant:
+            type: object
+            properties:
+                id:
+                    type: string
+                resource_id:
+                    type: string
+                principal_type:
+                    type: string
+                principal_id:
+                    type: string
+                action:
+                    type: string
+                effect:
+                    type: string
+                created_at:
+                    type: string
+            description: Grant 一条显式授权。
+        resource.v1.GrantAgentShareRequest:
+            type: object
+            properties:
+                agent_key:
+                    type: string
+                username:
+                    type: string
+        resource.v1.GrantMCPShareRequest:
+            type: object
+            properties:
+                server_name:
+                    type: string
+                username:
+                    type: string
+        resource.v1.GrantSkillShareRequest:
+            type: object
+            properties:
+                skill_name:
+                    type: string
+                username:
+                    type: string
+        resource.v1.OkReply:
+            type: object
+            properties:
+                ok:
+                    type: boolean
+        resource.v1.Resource:
+            type: object
+            properties:
+                resource_id:
+                    type: string
+                tenant_id:
+                    type: string
+                space_id:
+                    type: string
+                owner_id:
+                    type: string
+                resource_type:
+                    type: string
+                name:
+                    type: string
+                description:
+                    type: string
+                visibility:
+                    type: string
+                version:
+                    type: string
+                status:
+                    type: string
+                created_at:
+                    type: string
+                updated_at:
+                    type: string
+            description: Resource 统一资源元数据。
+        resource.v1.ResourceGrant:
+            type: object
+            properties:
+                principal_type:
+                    type: string
+                principal_id:
+                    type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+                effect:
+                    type: string
+        resource.v1.ResourceGrantsReply:
+            type: object
+            properties:
+                grants:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/resource.v1.Grant'
+                total:
+                    type: integer
+                    format: int32
+        resource.v1.ResourceListReply:
+            type: object
+            properties:
+                resources:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/resource.v1.Resource'
+                total:
+                    type: integer
+                    format: int32
+        resource.v1.ResourceVersionsReply:
+            type: object
+            properties:
+                versions:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/resource.v1.Version'
+                total:
+                    type: integer
+                    format: int32
+        resource.v1.ShareUser:
+            type: object
+            properties:
+                username:
+                    type: string
+                action:
+                    type: string
+                effect:
+                    type: string
+            description: ShareUser 共享用户条目（Agent / MCP / 技能共享列表用）。
+        resource.v1.ShareUsersReply:
+            type: object
+            properties:
+                shares:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/resource.v1.ShareUser'
+                total:
+                    type: integer
+                    format: int32
+        resource.v1.Version:
+            type: object
+            properties:
+                resource_id:
+                    type: string
+                version:
+                    type: string
+                snapshot:
+                    type: string
+                checksum:
+                    type: string
+                created_by:
+                    type: string
+                created_at:
+                    type: string
+            description: Version 不可变版本快照。
         skill.v1.CreateHubRequest:
             required:
                 - name
@@ -9052,6 +10660,154 @@ components:
                     type: string
                     description: 用途说明，记入历史（如 console 预览、runtime 加载）
             description: UseSkillRequest 技能使用：返回技能内容并落一条使用历史（op_histories）。
+        space.v1.DeletedReply:
+            type: object
+            properties:
+                deleted:
+                    type: boolean
+        space.v1.MoveDocRequest:
+            type: object
+            properties:
+                doc_id:
+                    type: string
+                space_id:
+                    type: string
+        space.v1.OkReply:
+            type: object
+            properties:
+                ok:
+                    type: boolean
+        space.v1.ReorderSpacesReply:
+            type: object
+            properties:
+                reordered:
+                    type: integer
+                    format: int32
+        space.v1.ReorderSpacesRequest:
+            type: object
+            properties:
+                ordered_ids:
+                    type: array
+                    items:
+                        type: string
+        space.v1.Share:
+            type: object
+            properties:
+                id:
+                    type: string
+                space_id:
+                    type: string
+                principal_type:
+                    type: string
+                principal_id:
+                    type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+                created_at:
+                    type: string
+            description: Share 空间显式授权。
+        space.v1.ShareGrant:
+            type: object
+            properties:
+                principal_type:
+                    type: string
+                principal_id:
+                    type: string
+                actions:
+                    type: array
+                    items:
+                        type: string
+        space.v1.Space:
+            type: object
+            properties:
+                space_id:
+                    type: string
+                parent_space_id:
+                    type: string
+                tenant_id:
+                    type: string
+                owner_id:
+                    type: string
+                name:
+                    type: string
+                description:
+                    type: string
+                space_type:
+                    type: string
+                    description: platform | tenant | personal | department | custom
+                inheritance_mode:
+                    type: string
+                    description: inherit | restricted | isolated
+                path:
+                    type: string
+                depth:
+                    type: integer
+                    format: int32
+                status:
+                    type: string
+                created_at:
+                    type: string
+                updated_at:
+                    type: string
+            description: Space 知识空间节点。
+        space.v1.SpaceCreateRequest:
+            type: object
+            properties:
+                space_id:
+                    type: string
+                parent_space_id:
+                    type: string
+                name:
+                    type: string
+                description:
+                    type: string
+                space_type:
+                    type: string
+                inheritance_mode:
+                    type: string
+                tenant_id:
+                    type: string
+                owner_id:
+                    type: string
+        space.v1.SpaceListReply:
+            type: object
+            properties:
+                spaces:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/space.v1.Space'
+                total:
+                    type: integer
+                    format: int32
+        space.v1.SpacePatch:
+            type: object
+            properties:
+                name:
+                    type: string
+                description:
+                    type: string
+                inheritance_mode:
+                    type: string
+                parent_space_id:
+                    type: string
+            description: SpacePatch 空间可改字段；parent_space_id 出现（非 null）才表示移动。
+        space.v1.SpaceSharesReply:
+            type: object
+            properties:
+                shares:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/space.v1.Share'
+                total:
+                    type: integer
+                    format: int32
+        space.v1.SyncDocIndexRequest:
+            type: object
+            properties:
+                doc_id:
+                    type: string
         todo.v1.SyncTodoRequest:
             type: object
             properties:
@@ -9137,6 +10893,158 @@ components:
                         Token used to retrieve the next page via ListTodosRequest.page_token.
                          Empty when there are no more results.
             description: TodoSet is a paginated collection of todo items returned by ListTodos.
+        trace.v1.ListTracesReply:
+            type: object
+            properties:
+                enabled:
+                    type: boolean
+                    description: 追踪未启用时为 false（traces 为空），调用方据此优雅降级
+                traces:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/trace.v1.Trace'
+                total:
+                    type: integer
+                    format: int32
+                stats:
+                    $ref: '#/components/schemas/trace.v1.TraceStats'
+        trace.v1.Trace:
+            type: object
+            properties:
+                trace_id:
+                    type: string
+                name:
+                    type: string
+                    description: 根 span 名称（无根时取最早开始的 span）
+                task_id:
+                    type: string
+                    description: 从根 span 属性里提取，方便按任务检索（空 = 与任务无关的请求）
+                agent_key:
+                    type: string
+                start:
+                    type: string
+                end:
+                    type: string
+                spans:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/trace.v1.TraceSpan'
+                has_error:
+                    type: boolean
+                running:
+                    type: boolean
+            description: Trace 一次请求（同一 TraceID）的全部 span。
+        trace.v1.TraceSpan:
+            type: object
+            properties:
+                trace_id:
+                    type: string
+                span_id:
+                    type: string
+                parent_id:
+                    type: string
+                name:
+                    type: string
+                kind:
+                    type: string
+                    description: 分组用的粗粒度类型：task / llm / tool / rag / graphrag / other
+                start:
+                    type: string
+                end:
+                    type: string
+                duration_ms:
+                    type: string
+                    description: 耗时（毫秒，便于前端直接排序）
+                status:
+                    type: string
+                    description: ok / error / unset
+                error:
+                    type: string
+                attrs:
+                    type: object
+                    description: 动态属性：布尔 / 数字 / 字符串，前端按 attrs['llm.model'] 这类键读取
+            description: TraceSpan 一条 span 的摘要。
+        trace.v1.TraceStats:
+            type: object
+            properties:
+                enabled:
+                    type: boolean
+                traces:
+                    type: integer
+                    format: int32
+                capacity:
+                    type: integer
+                    format: int32
+                errors:
+                    type: integer
+                    format: int32
+            description: TraceStats 环形存储的容量与错误统计。
+        usage.v1.UsageBucket:
+            type: object
+            properties:
+                key:
+                    type: string
+                input_tokens:
+                    type: string
+                output_tokens:
+                    type: string
+                total_tokens:
+                    type: string
+                cost_micros:
+                    type: string
+                calls:
+                    type: string
+            description: UsageBucket 聚合桶。
+        usage.v1.UsageRecord:
+            type: object
+            properties:
+                id:
+                    type: string
+                tenant_id:
+                    type: string
+                subject_id:
+                    type: string
+                agent_id:
+                    type: string
+                task_id:
+                    type: string
+                ref_kind:
+                    type: string
+                ref_id:
+                    type: string
+                provider:
+                    type: string
+                model:
+                    type: string
+                kind:
+                    type: string
+                    description: llm | embedding | rerank | mcp | skill | worker
+                input_tokens:
+                    type: string
+                output_tokens:
+                    type: string
+                total_tokens:
+                    type: string
+                cost_micros:
+                    type: string
+                    description: 估算成本（整数微单位：1 元 = 1_000_000 微元）
+                currency:
+                    type: string
+                price_version:
+                    type: string
+                created_at:
+                    type: string
+            description: UsageRecord 一条用量记录（追加式）。
+        usage.v1.UsageSummaryReply:
+            type: object
+            properties:
+                buckets:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/usage.v1.UsageBucket'
+                total:
+                    type: integer
+                    format: int32
 tags:
     - name: AIPlatformService
       description: |-
@@ -9154,6 +11062,8 @@ tags:
            - 成员增删改需要 tenant:manage，且非平台管理员被限制在自己租户内。
     - name: AgentFactoryService
       description: AgentFactoryService Agent 低代码工厂 + 异步任务管理。
+    - name: AuditService
+      description: AuditService 审计日志查询。
     - name: AuthService
       description: AuthService 登录与身份。
     - name: ConversationService
@@ -9171,13 +11081,23 @@ tags:
 
          注意：gorilla/mux 按注册顺序匹配，/memory/long/stats 必须排在
          /memory/long/{id} 之前，因此静态路径的 RPC 先声明。
+    - name: OpsService
+      description: OpsService 执行链路运维面。
     - name: PromptService
     - name: RagService
       description: RagService RAG 与 GraphRAG 的统一入口。
+    - name: ResourceService
+      description: ResourceService 统一资源、授权与共享。
     - name: SkillService
       description: "SkillService 技能与技能市场管理。\r\n\r\n 注意：gorilla/mux 按注册顺序匹配，/skills/stats、/skills/from-hub、/skills/hubs\r\n 必须排在 /skills/{name} 之前，因此静态路径的 RPC 先声明。"
+    - name: SpaceService
+      description: SpaceService 知识空间、空间共享与文档整理。
     - name: TodoService
       description: |-
         TodoService provides a simple CRUD example for managing todo items.
          It demonstrates unary, server-streaming, and bidirectional-streaming RPCs
          together with AIP-style list filtering, ordering, and pagination.
+    - name: TraceService
+      description: TraceService 链路追踪查询面。
+    - name: UsageService
+      description: UsageService 成本中心。

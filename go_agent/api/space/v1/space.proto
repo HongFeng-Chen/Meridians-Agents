@@ -1,0 +1,227 @@
+// Package space.v1 定义 V2 知识空间域（空间树 / 共享 / 文档整理）的对外契约。
+//
+// 对应 internal/biz/space 与 internal/biz/rag 的空间相关用例：
+//   - 空间是 Confluence 式层级目录，平台 / 租户 / 个人保留空间 + 自定义空间；
+//   - 显式共享把空间按动作授给 user / department / tenant / role / service；
+//   - 文档移动与索引补齐复用 rag.MoveDoc / rag.SyncDocIndex。
+//
+// 路由前缀保留 /api/v2，与前端既有契约一致；字段全部显式 json_name 为 snake_case，
+// 时间统一 RFC3339 字符串。
+syntax = "proto3";
+
+package space.v1;
+
+import "google/api/annotations.proto";
+import "rag/v1/rag.proto";
+
+option go_package = "go_agent/api/space/v1;v1";
+
+// Space 知识空间节点。
+message Space {
+  string space_id = 1 [json_name = "space_id"];
+  string parent_space_id = 2 [json_name = "parent_space_id"];
+  string tenant_id = 3 [json_name = "tenant_id"];
+  string owner_id = 4 [json_name = "owner_id"];
+  string name = 5 [json_name = "name"];
+  string description = 6 [json_name = "description"];
+  // platform | tenant | personal | department | custom
+  string space_type = 7 [json_name = "space_type"];
+  // inherit | restricted | isolated
+  string inheritance_mode =8 [json_name = "inheritance_mode"];
+  string path = 9 [json_name = "path"];
+  int32 depth = 10 [json_name = "depth"];
+  string status = 11 [json_name = "status"];
+  string created_at = 12 [json_name = "created_at"];
+  string updated_at = 13 [json_name = "updated_at"];
+}
+
+message ListSpacesRequest {}
+
+message SpaceListReply {
+  repeated Space spaces = 1 [json_name = "spaces"];
+  int32 total = 2 [json_name = "total"];
+}
+
+message GetSpaceRequest {
+  string space_id = 1 [json_name = "space_id"];
+}
+
+message SpaceCreateRequest {
+  string space_id = 1 [json_name = "space_id"];
+  string parent_space_id = 2 [json_name = "parent_space_id"];
+  string name = 3 [json_name = "name"];
+  string description = 4 [json_name = "description"];
+  string space_type = 5 [json_name = "space_type"];
+  string inheritance_mode = 6 [json_name = "inheritance_mode"];
+  string tenant_id = 7 [json_name = "tenant_id"];
+  string owner_id = 8 [json_name = "owner_id"];
+}
+
+// SpacePatch 空间可改字段；parent_space_id 出现（非 null）才表示移动。
+message SpacePatch {
+  string name = 1 [json_name = "name"];
+  string description = 2 [json_name = "description"];
+  string inheritance_mode = 3 [json_name = "inheritance_mode"];
+  optional string parent_space_id = 4 [json_name = "parent_space_id"];
+}
+
+message UpdateSpaceRequest {
+  string space_id = 1 [json_name = "space_id"];
+  SpacePatch patch = 2 [json_name = "patch"];
+}
+
+message DeleteSpaceRequest {
+  string space_id = 1 [json_name = "space_id"];
+}
+
+message DeletedReply {
+  bool deleted = 1 [json_name = "deleted"];
+}
+
+message ReorderSpacesRequest {
+  repeated string ordered_ids = 1 [json_name = "ordered_ids"];
+}
+
+message ReorderSpacesReply {
+  int32 reordered = 1 [json_name = "reordered"];
+}
+
+// Share 空间显式授权。
+message Share {
+  uint64 id = 1 [json_name = "id"];
+  string space_id = 2 [json_name = "space_id"];
+  string principal_type = 3 [json_name = "principal_type"];
+  string principal_id = 4 [json_name = "principal_id"];
+  repeated string actions = 5 [json_name = "actions"];
+  string created_at = 6 [json_name = "created_at"];
+}
+
+message ListSpaceSharesRequest {
+  string space_id = 1 [json_name = "space_id"];
+}
+
+message SpaceSharesReply {
+  repeated Share shares = 1 [json_name = "shares"];
+  int32 total = 2 [json_name = "total"];
+}
+
+message ShareGrant {
+  string principal_type = 1 [json_name = "principal_type"];
+  string principal_id = 2 [json_name = "principal_id"];
+  repeated string actions = 3 [json_name = "actions"];
+}
+
+message GrantSpaceShareRequest {
+  string space_id = 1 [json_name = "space_id"];
+  ShareGrant share = 2 [json_name = "share"];
+}
+
+message OkReply {
+  bool ok = 1 [json_name = "ok"];
+}
+
+message RevokeSpaceShareRequest {
+  string share_id = 1 [json_name = "share_id"];
+}
+
+message MoveDocRequest {
+  string doc_id = 1 [json_name = "doc_id"];
+  string space_id = 2 [json_name = "space_id"];
+}
+
+message SyncDocIndexRequest {
+  string doc_id = 1 [json_name = "doc_id"];
+}
+
+// SpaceService 知识空间、空间共享与文档整理。
+service SpaceService {
+  // ListSpaces 全部可见空间（含保留空间与自定义空间）。
+  rpc ListSpaces(ListSpacesRequest) returns (SpaceListReply) {
+    option (google.api.http) = {
+      get: "/api/v2/spaces"
+    };
+  }
+
+  // CreateSpace 创建空间。
+  rpc CreateSpace(SpaceCreateRequest) returns (Space) {
+    option (google.api.http) = {
+      post: "/api/v2/spaces"
+      body: "*"
+    };
+  }
+
+  // GetSpace 空间详情。
+  rpc GetSpace(GetSpaceRequest) returns (Space) {
+    option (google.api.http) = {
+      get: "/api/v2/spaces/detail"
+    };
+  }
+
+  // UpdateSpace 更新空间元数据或移动子树。
+  rpc UpdateSpace(UpdateSpaceRequest) returns (Space) {
+    option (google.api.http) = {
+      patch: "/api/v2/spaces"
+      body: "patch"
+    };
+  }
+
+  // DeleteSpace 删除空间。
+  rpc DeleteSpace(DeleteSpaceRequest) returns (DeletedReply) {
+    option (google.api.http) = {
+      delete: "/api/v2/spaces"
+    };
+  }
+
+  // ListSpaceChildren 子空间列表。
+  rpc ListSpaceChildren(GetSpaceRequest) returns (SpaceListReply) {
+    option (google.api.http) = {
+      get: "/api/v2/spaces/children"
+    };
+  }
+
+  // ReorderSpaces 兄弟空间重排（ordered_ids 顺序即展示顺序）。
+  rpc ReorderSpaces(ReorderSpacesRequest) returns (ReorderSpacesReply) {
+    option (google.api.http) = {
+      patch: "/api/v2/spaces/reorder"
+      body: "*"
+    };
+  }
+
+  // ListSpaceShares 空间显式授权清单。
+  rpc ListSpaceShares(ListSpaceSharesRequest) returns (SpaceSharesReply) {
+    option (google.api.http) = {
+      get: "/api/v2/spaces/shares"
+    };
+  }
+
+  // GrantSpaceShare 授予空间权限。
+  rpc GrantSpaceShare(GrantSpaceShareRequest) returns (OkReply) {
+    option (google.api.http) = {
+      post: "/api/v2/spaces/shares"
+      body: "share"
+    };
+  }
+
+  // RevokeSpaceShare 撤销空间授权。
+  rpc RevokeSpaceShare(RevokeSpaceShareRequest) returns (DeletedReply) {
+    option (google.api.http) = {
+      delete: "/api/v2/spaces/shares"
+    };
+  }
+
+  // MoveDoc 把文档移动到目标空间（文档可写 + 目标空间可管理）。
+  rpc MoveDoc(MoveDocRequest) returns (rag.v1.Document) {
+    option (google.api.http) = {
+      patch: "/api/v2/spaces/documents"
+      body: "*"
+    };
+  }
+
+  // SyncDocIndex 补建文档缺失的索引（仅向量 → 补图谱；仅图谱 → 补向量）。
+  rpc SyncDocIndex(SyncDocIndexRequest) returns (rag.v1.IngestResult) {
+    option (google.api.http) = {
+      post: "/api/v2/spaces/documents/sync-index"
+      body: "*"
+    };
+  }
+}

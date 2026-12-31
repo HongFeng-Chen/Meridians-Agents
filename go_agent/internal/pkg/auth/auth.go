@@ -103,79 +103,106 @@ func (v *Verifier) Verify(token string) (identity.Info, error) {
 	return v.verifyHS256(token)
 }
 
-// verifyHS256 校验 JWT 签名与有效期。
+// verifyHS256 校验 JWT 签名与有效期，并映射为身份信息。
+// 职责按顺序拆为：验签 → 解 claims → 校验 claims → 映射身份。
 func (v *Verifier) verifyHS256(token string) (identity.Info, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
 		return identity.Info{}, ErrInvalidToken
 	}
+	if err := v.verifyJWTSignature(parts); err != nil {
+		return identity.Info{}, err
+	}
+	claims, err := decodeJWTClaims(parts[1])
+	if err != nil {
+		return identity.Info{}, err
+	}
+	if err := v.validateJWTClaims(claims); err != nil {
+		return identity.Info{}, err
+	}
+	return v.claimsToIdentity(claims)
+}
+
+// verifyJWTSignature 校验头部算法与 HMAC-SHA256 签名。
+// 只接受 HS256：显式拒绝 alg=none 与 RS256（防算法混淆攻击）。
+func (v *Verifier) verifyJWTSignature(parts []string) error {
 	headerRaw, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil {
-		return identity.Info{}, ErrInvalidToken
+		return ErrInvalidToken
 	}
 	var header struct {
 		Alg string `json:"alg"`
 		Typ string `json:"typ"`
 	}
 	if err := json.Unmarshal(headerRaw, &header); err != nil {
-		return identity.Info{}, ErrInvalidToken
+		return ErrInvalidToken
 	}
-	// 只接受 HS256：显式拒绝 alg=none 与 RS256（防算法混淆攻击）
 	if !strings.EqualFold(header.Alg, "HS256") {
-		return identity.Info{}, fmt.Errorf("%w: 不支持的签名算法 %q", ErrInvalidToken, header.Alg)
+		return fmt.Errorf("%w: 不支持的签名算法 %q", ErrInvalidToken, header.Alg)
 	}
-
 	mac := hmac.New(sha256.New, v.Secret)
 	mac.Write([]byte(parts[0] + "." + parts[1]))
 	want := mac.Sum(nil)
 	got, err := base64.RawURLEncoding.DecodeString(parts[2])
 	if err != nil {
-		return identity.Info{}, ErrInvalidToken
+		return ErrInvalidToken
 	}
 	if subtle.ConstantTimeCompare(want, got) != 1 {
-		return identity.Info{}, ErrInvalidToken
+		return ErrInvalidToken
 	}
+	return nil
+}
 
-	payloadRaw, err := base64.RawURLEncoding.DecodeString(parts[1])
+// decodeJWTClaims 解出 payload 的 claims map。
+func decodeJWTClaims(payloadPart string) (map[string]any, error) {
+	payloadRaw, err := base64.RawURLEncoding.DecodeString(payloadPart)
 	if err != nil {
-		return identity.Info{}, ErrInvalidToken
+		return nil, ErrInvalidToken
 	}
 	var claims map[string]any
 	if err := json.Unmarshal(payloadRaw, &claims); err != nil {
-		return identity.Info{}, ErrInvalidToken
+		return nil, ErrInvalidToken
 	}
+	return claims, nil
+}
 
+// validateJWTClaims 校验时间类 claim（exp / nbf / iat）与 iss / aud 约束。
+func (v *Verifier) validateJWTClaims(claims map[string]any) error {
 	now := v.now()
 	exp, hasExp := numberClaim(claims, "exp")
 	if !hasExp {
 		if v.RequireExp {
-			return identity.Info{}, fmt.Errorf("%w: 令牌缺少 exp（有效期），拒绝接受长期有效令牌", ErrInvalidToken)
+			return fmt.Errorf("%w: 令牌缺少 exp（有效期），拒绝接受长期有效令牌", ErrInvalidToken)
 		}
 	} else if now.After(time.Unix(exp, 0).Add(maxClockSkew)) {
-		return identity.Info{}, ErrExpiredToken
+		return ErrExpiredToken
 	}
 	if nbf, ok := numberClaim(claims, "nbf"); ok {
 		if now.Add(maxClockSkew).Before(time.Unix(nbf, 0)) {
-			return identity.Info{}, ErrInvalidToken
+			return ErrInvalidToken
 		}
 	}
 	// iat 在未来（超出时钟偏移）：签发时间不合理，按无效处理
 	if iat, ok := numberClaim(claims, "iat"); ok {
 		if now.Add(maxClockSkew).Before(time.Unix(iat, 0)) {
-			return identity.Info{}, fmt.Errorf("%w: iat 晚于当前时间", ErrInvalidToken)
+			return fmt.Errorf("%w: iat 晚于当前时间", ErrInvalidToken)
 		}
 	}
 	if v.Issuer != "" {
 		if got := stringClaim(claims, "iss"); got != v.Issuer {
-			return identity.Info{}, fmt.Errorf("%w: iss 不匹配", ErrInvalidToken)
+			return fmt.Errorf("%w: iss 不匹配", ErrInvalidToken)
 		}
 	}
 	if v.Audience != "" {
 		if !audienceMatch(claims["aud"], v.Audience) {
-			return identity.Info{}, fmt.Errorf("%w: aud 不匹配", ErrInvalidToken)
+			return fmt.Errorf("%w: aud 不匹配", ErrInvalidToken)
 		}
 	}
+	return nil
+}
 
+// claimsToIdentity 把已验签的 claims 映射为身份信息。
+func (v *Verifier) claimsToIdentity(claims map[string]any) (identity.Info, error) {
 	user := stringClaim(claims, v.UserClaim)
 	if user == "" {
 		user = stringClaim(claims, "user_id")

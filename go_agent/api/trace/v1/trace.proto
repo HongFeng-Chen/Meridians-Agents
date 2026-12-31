@@ -1,0 +1,95 @@
+// Package trace.v1 定义链路追踪查询面（/api/v2/traces*）的对外契约。
+//
+// 数据来源是 internal/pkg/trace 的进程内环形存储（最近 N 条 trace），
+// 进程重启即丢；指定 task_id 时按任务归属校验，不指定按运维权限判断。
+//
+// Span 的属性集合是动态键值（mcp.replayed / llm.model / rag.hits …），
+// 用 google.protobuf.Struct 表达：Go 侧生成 *structpb.Struct，
+// 经当前 encoding/json 编码器输出为扁平 JSON 对象，与既有契约一致。
+syntax = "proto3";
+
+package trace.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/struct.proto";
+
+option go_package = "go_agent/api/trace/v1;v1";
+
+// TraceSpan 一条 span 的摘要。
+message TraceSpan {
+  string trace_id = 1 [json_name = "trace_id"];
+  string span_id = 2 [json_name = "span_id"];
+  string parent_id = 3 [json_name = "parent_id"];
+  string name = 4 [json_name = "name"];
+  // 分组用的粗粒度类型：task / llm / tool / rag / graphrag / other
+  string kind = 5 [json_name = "kind"];
+  string start = 6 [json_name = "start"];
+  string end = 7 [json_name = "end"];
+  // 耗时（毫秒，便于前端直接排序）
+  int64 duration_ms = 8 [json_name = "duration_ms"];
+  // ok / error / unset
+  string status = 9 [json_name = "status"];
+  string error = 10 [json_name = "error"];
+  // 动态属性：布尔 / 数字 / 字符串，前端按 attrs['llm.model'] 这类键读取
+  google.protobuf.Struct attrs = 11 [json_name = "attrs"];
+}
+
+// Trace 一次请求（同一 TraceID）的全部 span。
+message Trace {
+  string trace_id = 1 [json_name = "trace_id"];
+  // 根 span 名称（无根时取最早开始的 span）
+  string name = 2 [json_name = "name"];
+  // 从根 span 属性里提取，方便按任务检索（空 = 与任务无关的请求）
+  string task_id = 3 [json_name = "task_id"];
+  string agent_key = 4 [json_name = "agent_key"];
+  string start = 5 [json_name = "start"];
+  string end = 6 [json_name = "end"];
+  repeated TraceSpan spans = 7 [json_name = "spans"];
+  bool has_error = 8 [json_name = "has_error"];
+  bool running = 9 [json_name = "running"];
+}
+
+// TraceStats 环形存储的容量与错误统计。
+message TraceStats {
+  bool enabled = 1 [json_name = "enabled"];
+  int32 traces = 2 [json_name = "traces"];
+  int32 capacity = 3 [json_name = "capacity"];
+  int32 errors = 4 [json_name = "errors"];
+}
+
+message ListTracesRequest {
+  // 按任务过滤（等价于按任务归属校验，普通用户只能看自己租户的任务）
+  string task_id = 1 [json_name = "task_id"];
+  // 根 span 名称前缀过滤（如 "harness"）
+  string name = 2 [json_name = "name"];
+  string limit = 3 [json_name = "limit"];
+}
+
+message ListTracesReply {
+  // 追踪未启用时为 false（traces 为空），调用方据此优雅降级
+  bool enabled = 1 [json_name = "enabled"];
+  repeated Trace traces = 2 [json_name = "traces"];
+  int32 total = 3 [json_name = "total"];
+  TraceStats stats = 4 [json_name = "stats"];
+}
+
+message GetTraceRequest {
+  string trace_id = 1 [json_name = "trace_id"];
+}
+
+// TraceService 链路追踪查询面。
+service TraceService {
+  // ListTraces 查询 trace 列表（按 task_id 过滤或浏览全局链路）。
+  rpc ListTraces(ListTracesRequest) returns (ListTracesReply) {
+    option (google.api.http) = {
+      get: "/api/v2/traces"
+    };
+  }
+
+  // GetTrace 按 trace_id 精确取单条 trace。
+  rpc GetTrace(GetTraceRequest) returns (Trace) {
+    option (google.api.http) = {
+      get: "/api/v2/traces/detail"
+    };
+  }
+}

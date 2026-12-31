@@ -122,13 +122,13 @@ func ClassifyToolRisk(t Tool) RiskLevel {
 	}
 
 	// 3) 名称 + 描述关键词
-// 名称用边界感知匹配：词段级命中而不是任意子串——否则 "deploy" 会命中
-// 资源名词 "deployments"，让 list_deployments 这类只读列表被判成高危
-// 进人工审批（四眼原则下请求人还无法自批，等于只读操作卡死人）。
-// 描述是自然语言散文，没有词段边界可言，保持子串匹配（宁可多拦）。
-// 描述是自然语言散文，没有词段边界可言，保持子串匹配（宁可多拦）。
-// 注意：原始大小写要留给分词器——camelCase 边界（deleteUsers）靠大写识别，
-// 先 ToLower 再切词就把边界抹掉了。
+	// 名称用边界感知匹配：词段级命中而不是任意子串——否则 "deploy" 会命中
+	// 资源名词 "deployments"，让 list_deployments 这类只读列表被判成高危
+	// 进人工审批（四眼原则下请求人还无法自批，等于只读操作卡死人）。
+	// 描述是自然语言散文，没有词段边界可言，保持子串匹配（宁可多拦）。
+	// 描述是自然语言散文，没有词段边界可言，保持子串匹配（宁可多拦）。
+	// 注意：原始大小写要留给分词器——camelCase 边界（deleteUsers）靠大写识别，
+	// 先 ToLower 再切词就把边界抹掉了。
 	rawName := t.ToolName + " " + t.UniqueName + " " + t.DisplayName
 	if hitKeywordBoundary(rawName, destructiveKeywords) {
 		return RiskDestructive

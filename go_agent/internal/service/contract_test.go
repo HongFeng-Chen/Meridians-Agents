@@ -24,6 +24,7 @@ import (
 	adminv1 "go_agent/api/admin/v1"
 	agentfactoryv1 "go_agent/api/agentfactory/v1"
 	aiplatformv1 "go_agent/api/aiplatform/v1"
+	auditv1 "go_agent/api/audit/v1"
 	authv1 "go_agent/api/auth/v1"
 	conversationv1 "go_agent/api/conversation/v1"
 	harnessv1 "go_agent/api/harness/v1"
@@ -31,9 +32,14 @@ import (
 	llmv1 "go_agent/api/llm/v1"
 	mcpv1 "go_agent/api/mcp/v1"
 	memoryv1 "go_agent/api/memory/v1"
+	opsv1 "go_agent/api/ops/v1"
 	promptv1 "go_agent/api/prompt/v1"
 	ragv1 "go_agent/api/rag/v1"
+	resourcev1 "go_agent/api/resource/v1"
 	skillv1 "go_agent/api/skill/v1"
+	spacev1 "go_agent/api/space/v1"
+	tracev1 "go_agent/api/trace/v1"
+	usagev1 "go_agent/api/usage/v1"
 
 	khttp "github.com/go-kratos/kratos/v3/transport/http"
 	"gopkg.in/yaml.v3"
@@ -65,6 +71,12 @@ func registeredRoutes(t *testing.T) map[string]bool {
 	harnessv1.RegisterHarnessServiceHTTPServer(srv, (*HarnessService)(nil))
 	adminv1.RegisterAdminServiceHTTPServer(srv, (*AdminService)(nil))
 	authv1.RegisterAuthServiceHTTPServer(srv, (*AuthService)(nil))
+	spacev1.RegisterSpaceServiceHTTPServer(srv, (*SpaceService)(nil))
+	resourcev1.RegisterResourceServiceHTTPServer(srv, (*ResourceService)(nil))
+	usagev1.RegisterUsageServiceHTTPServer(srv, (*UsageService)(nil))
+	opsv1.RegisterOpsServiceHTTPServer(srv, (*OpsService)(nil))
+	auditv1.RegisterAuditServiceHTTPServer(srv, (*AuditService)(nil))
+	tracev1.RegisterTraceServiceHTTPServer(srv, (*TraceService)(nil))
 
 	out := map[string]bool{}
 	err := srv.WalkRoute(func(ri khttp.RouteInfo) error {

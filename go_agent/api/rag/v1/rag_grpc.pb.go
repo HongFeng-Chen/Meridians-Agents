@@ -32,19 +32,22 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	RagService_Health_FullMethodName          = "/rag.v1.RagService/Health"
-	RagService_Ingest_FullMethodName          = "/rag.v1.RagService/Ingest"
-	RagService_Query_FullMethodName           = "/rag.v1.RagService/Query"
-	RagService_GraphIngest_FullMethodName     = "/rag.v1.RagService/GraphIngest"
-	RagService_GraphQuery_FullMethodName      = "/rag.v1.RagService/GraphQuery"
-	RagService_GetStats_FullMethodName        = "/rag.v1.RagService/GetStats"
-	RagService_ListDocs_FullMethodName        = "/rag.v1.RagService/ListDocs"
-	RagService_DeleteDoc_FullMethodName       = "/rag.v1.RagService/DeleteDoc"
-	RagService_ListFormats_FullMethodName     = "/rag.v1.RagService/ListFormats"
-	RagService_ExtractText_FullMethodName     = "/rag.v1.RagService/ExtractText"
-	RagService_UploadAndIngest_FullMethodName = "/rag.v1.RagService/UploadAndIngest"
-	RagService_DocContent_FullMethodName      = "/rag.v1.RagService/DocContent"
-	RagService_IngestUrl_FullMethodName       = "/rag.v1.RagService/IngestUrl"
+	RagService_Health_FullMethodName                = "/rag.v1.RagService/Health"
+	RagService_Ingest_FullMethodName                = "/rag.v1.RagService/Ingest"
+	RagService_Query_FullMethodName                 = "/rag.v1.RagService/Query"
+	RagService_GraphIngest_FullMethodName           = "/rag.v1.RagService/GraphIngest"
+	RagService_GraphQuery_FullMethodName            = "/rag.v1.RagService/GraphQuery"
+	RagService_GetStats_FullMethodName              = "/rag.v1.RagService/GetStats"
+	RagService_ListDocs_FullMethodName              = "/rag.v1.RagService/ListDocs"
+	RagService_DeleteDoc_FullMethodName             = "/rag.v1.RagService/DeleteDoc"
+	RagService_ListFormats_FullMethodName           = "/rag.v1.RagService/ListFormats"
+	RagService_ExtractText_FullMethodName           = "/rag.v1.RagService/ExtractText"
+	RagService_UploadAndIngest_FullMethodName       = "/rag.v1.RagService/UploadAndIngest"
+	RagService_DocContent_FullMethodName            = "/rag.v1.RagService/DocContent"
+	RagService_IngestUrl_FullMethodName             = "/rag.v1.RagService/IngestUrl"
+	RagService_IngestWithProgress_FullMethodName    = "/rag.v1.RagService/IngestWithProgress"
+	RagService_IngestUrlWithProgress_FullMethodName = "/rag.v1.RagService/IngestUrlWithProgress"
+	RagService_GetIngestProgress_FullMethodName     = "/rag.v1.RagService/GetIngestProgress"
 )
 
 // RagServiceClient is the client API for RagService service.
@@ -79,6 +82,12 @@ type RagServiceClient interface {
 	DocContent(ctx context.Context, in *DocContentRequest, opts ...grpc.CallOption) (*DocContentReply, error)
 	// IngestUrl 在线 URL 导入：服务端拉取网页正文并入库。
 	IngestUrl(ctx context.Context, in *IngestUrlRequest, opts ...grpc.CallOption) (*IngestResult, error)
+	// IngestWithProgress 文本入库（V2）：多带 progress_id，入库期间由前端轮询进度。
+	IngestWithProgress(ctx context.Context, in *IngestWithProgressRequest, opts ...grpc.CallOption) (*IngestResult, error)
+	// IngestUrlWithProgress 在线 URL 导入（V2）：多带 progress_id。
+	IngestUrlWithProgress(ctx context.Context, in *IngestUrlWithProgressRequest, opts ...grpc.CallOption) (*IngestResult, error)
+	// GetIngestProgress 查询入库执行进度（V2 前端步骤条轮询）。
+	GetIngestProgress(ctx context.Context, in *GetIngestProgressRequest, opts ...grpc.CallOption) (*IngestProgressReply, error)
 }
 
 type ragServiceClient struct {
@@ -219,6 +228,36 @@ func (c *ragServiceClient) IngestUrl(ctx context.Context, in *IngestUrlRequest, 
 	return out, nil
 }
 
+func (c *ragServiceClient) IngestWithProgress(ctx context.Context, in *IngestWithProgressRequest, opts ...grpc.CallOption) (*IngestResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IngestResult)
+	err := c.cc.Invoke(ctx, RagService_IngestWithProgress_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ragServiceClient) IngestUrlWithProgress(ctx context.Context, in *IngestUrlWithProgressRequest, opts ...grpc.CallOption) (*IngestResult, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IngestResult)
+	err := c.cc.Invoke(ctx, RagService_IngestUrlWithProgress_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *ragServiceClient) GetIngestProgress(ctx context.Context, in *GetIngestProgressRequest, opts ...grpc.CallOption) (*IngestProgressReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(IngestProgressReply)
+	err := c.cc.Invoke(ctx, RagService_GetIngestProgress_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RagServiceServer is the server API for RagService service.
 // All implementations must embed UnimplementedRagServiceServer
 // for forward compatibility.
@@ -251,6 +290,12 @@ type RagServiceServer interface {
 	DocContent(context.Context, *DocContentRequest) (*DocContentReply, error)
 	// IngestUrl 在线 URL 导入：服务端拉取网页正文并入库。
 	IngestUrl(context.Context, *IngestUrlRequest) (*IngestResult, error)
+	// IngestWithProgress 文本入库（V2）：多带 progress_id，入库期间由前端轮询进度。
+	IngestWithProgress(context.Context, *IngestWithProgressRequest) (*IngestResult, error)
+	// IngestUrlWithProgress 在线 URL 导入（V2）：多带 progress_id。
+	IngestUrlWithProgress(context.Context, *IngestUrlWithProgressRequest) (*IngestResult, error)
+	// GetIngestProgress 查询入库执行进度（V2 前端步骤条轮询）。
+	GetIngestProgress(context.Context, *GetIngestProgressRequest) (*IngestProgressReply, error)
 	mustEmbedUnimplementedRagServiceServer()
 }
 
@@ -299,6 +344,15 @@ func (UnimplementedRagServiceServer) DocContent(context.Context, *DocContentRequ
 }
 func (UnimplementedRagServiceServer) IngestUrl(context.Context, *IngestUrlRequest) (*IngestResult, error) {
 	return nil, status.Error(codes.Unimplemented, "method IngestUrl not implemented")
+}
+func (UnimplementedRagServiceServer) IngestWithProgress(context.Context, *IngestWithProgressRequest) (*IngestResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method IngestWithProgress not implemented")
+}
+func (UnimplementedRagServiceServer) IngestUrlWithProgress(context.Context, *IngestUrlWithProgressRequest) (*IngestResult, error) {
+	return nil, status.Error(codes.Unimplemented, "method IngestUrlWithProgress not implemented")
+}
+func (UnimplementedRagServiceServer) GetIngestProgress(context.Context, *GetIngestProgressRequest) (*IngestProgressReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetIngestProgress not implemented")
 }
 func (UnimplementedRagServiceServer) mustEmbedUnimplementedRagServiceServer() {}
 func (UnimplementedRagServiceServer) testEmbeddedByValue()                    {}
@@ -555,6 +609,60 @@ func _RagService_IngestUrl_Handler(srv interface{}, ctx context.Context, dec fun
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RagService_IngestWithProgress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(IngestWithProgressRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RagServiceServer).IngestWithProgress(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RagService_IngestWithProgress_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RagServiceServer).IngestWithProgress(ctx, req.(*IngestWithProgressRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RagService_IngestUrlWithProgress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(IngestUrlWithProgressRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RagServiceServer).IngestUrlWithProgress(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RagService_IngestUrlWithProgress_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RagServiceServer).IngestUrlWithProgress(ctx, req.(*IngestUrlWithProgressRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RagService_GetIngestProgress_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetIngestProgressRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RagServiceServer).GetIngestProgress(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RagService_GetIngestProgress_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RagServiceServer).GetIngestProgress(ctx, req.(*GetIngestProgressRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RagService_ServiceDesc is the grpc.ServiceDesc for RagService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -613,6 +721,18 @@ var RagService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "IngestUrl",
 			Handler:    _RagService_IngestUrl_Handler,
+		},
+		{
+			MethodName: "IngestWithProgress",
+			Handler:    _RagService_IngestWithProgress_Handler,
+		},
+		{
+			MethodName: "IngestUrlWithProgress",
+			Handler:    _RagService_IngestUrlWithProgress_Handler,
+		},
+		{
+			MethodName: "GetIngestProgress",
+			Handler:    _RagService_GetIngestProgress_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

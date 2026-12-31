@@ -71,8 +71,8 @@ type approvalRequest struct {
 	AgentKey      string         `json:"agent_key,omitempty"`
 	PolicyVersion string         `json:"policy_version"`
 	// Approvers 工具级审核设置里配置的审核人名单（为空 = 按默认规则）
-	Approvers     []string       `json:"approvers,omitempty"`
-	CreatedAt     time.Time      `json:"created_at"`
+	Approvers []string  `json:"approvers,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 // canonicalArgsHash 参数指纹：JSON 序列化后 sha256（encoding/json 对 map 键排序，

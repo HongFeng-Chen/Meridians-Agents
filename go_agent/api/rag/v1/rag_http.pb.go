@@ -20,12 +20,15 @@ const _ = http.SupportPackageIsVersion3
 const OperationRagServiceDeleteDoc = "/rag.v1.RagService/DeleteDoc"
 const OperationRagServiceDocContent = "/rag.v1.RagService/DocContent"
 const OperationRagServiceExtractText = "/rag.v1.RagService/ExtractText"
+const OperationRagServiceGetIngestProgress = "/rag.v1.RagService/GetIngestProgress"
 const OperationRagServiceGetStats = "/rag.v1.RagService/GetStats"
 const OperationRagServiceGraphIngest = "/rag.v1.RagService/GraphIngest"
 const OperationRagServiceGraphQuery = "/rag.v1.RagService/GraphQuery"
 const OperationRagServiceHealth = "/rag.v1.RagService/Health"
 const OperationRagServiceIngest = "/rag.v1.RagService/Ingest"
 const OperationRagServiceIngestUrl = "/rag.v1.RagService/IngestUrl"
+const OperationRagServiceIngestUrlWithProgress = "/rag.v1.RagService/IngestUrlWithProgress"
+const OperationRagServiceIngestWithProgress = "/rag.v1.RagService/IngestWithProgress"
 const OperationRagServiceListDocs = "/rag.v1.RagService/ListDocs"
 const OperationRagServiceListFormats = "/rag.v1.RagService/ListFormats"
 const OperationRagServiceQuery = "/rag.v1.RagService/Query"
@@ -38,6 +41,8 @@ type RagServiceHTTPServer interface {
 	DocContent(context.Context, *DocContentRequest) (*DocContentReply, error)
 	// ExtractText ExtractText 解析文件为纯文本，不入库（前端预览/编辑用）。
 	ExtractText(context.Context, *ExtractTextRequest) (*ExtractTextReply, error)
+	// GetIngestProgress GetIngestProgress 查询入库执行进度（V2 前端步骤条轮询）。
+	GetIngestProgress(context.Context, *GetIngestProgressRequest) (*IngestProgressReply, error)
 	// GetStats GetStats 系统概览。
 	GetStats(context.Context, *GetStatsRequest) (*StatsReply, error)
 	// GraphIngest GraphIngest 图谱构建：LLM 抽取实体与关系后入图集合。
@@ -50,6 +55,10 @@ type RagServiceHTTPServer interface {
 	Ingest(context.Context, *IngestRequest) (*IngestResult, error)
 	// IngestUrl IngestUrl 在线 URL 导入：服务端拉取网页正文并入库。
 	IngestUrl(context.Context, *IngestUrlRequest) (*IngestResult, error)
+	// IngestUrlWithProgress IngestUrlWithProgress 在线 URL 导入（V2）：多带 progress_id。
+	IngestUrlWithProgress(context.Context, *IngestUrlWithProgressRequest) (*IngestResult, error)
+	// IngestWithProgress IngestWithProgress 文本入库（V2）：多带 progress_id，入库期间由前端轮询进度。
+	IngestWithProgress(context.Context, *IngestWithProgressRequest) (*IngestResult, error)
 	// ListDocs ListDocs 文档列表。
 	ListDocs(context.Context, *ListDocsRequest) (*ListDocsReply, error)
 	// ListFormats ListFormats 支持的文件格式清单。
@@ -75,6 +84,9 @@ func RegisterRagServiceHTTPServer(s *http.Server, srv RagServiceHTTPServer) {
 	r.Handle("POST", "/api/upload", _RagService_UploadAndIngest0_HTTP_Handler(srv))
 	r.Handle("GET", "/api/docs/{doc_id}/content", _RagService_DocContent0_HTTP_Handler(srv))
 	r.Handle("POST", "/api/ingest-url", _RagService_IngestUrl0_HTTP_Handler(srv))
+	r.Handle("POST", "/api/v2/ingest", _RagService_IngestWithProgress0_HTTP_Handler(srv))
+	r.Handle("POST", "/api/v2/ingest-url", _RagService_IngestUrlWithProgress0_HTTP_Handler(srv))
+	r.Handle("GET", "/api/v2/ingest-progress", _RagService_GetIngestProgress0_HTTP_Handler(srv))
 }
 
 func _RagService_Health0_HTTP_Handler(srv RagServiceHTTPServer) func(ctx http.Context) error {
@@ -333,6 +345,63 @@ func _RagService_IngestUrl0_HTTP_Handler(srv RagServiceHTTPServer) func(ctx http
 	}
 }
 
+func _RagService_IngestWithProgress0_HTTP_Handler(srv RagServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in IngestWithProgressRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationRagServiceIngestWithProgress)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.IngestWithProgress(ctx, req.(*IngestWithProgressRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*IngestResult)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _RagService_IngestUrlWithProgress0_HTTP_Handler(srv RagServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in IngestUrlWithProgressRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationRagServiceIngestUrlWithProgress)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.IngestUrlWithProgress(ctx, req.(*IngestUrlWithProgressRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*IngestResult)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _RagService_GetIngestProgress0_HTTP_Handler(srv RagServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in GetIngestProgressRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationRagServiceGetIngestProgress)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.GetIngestProgress(ctx, req.(*GetIngestProgressRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*IngestProgressReply)
+		return ctx.Result(200, reply)
+	}
+}
+
 type RagServiceHTTPClient interface {
 	// DeleteDoc DeleteDoc 删除文档（向量分块 + 图谱孤儿节点 + 元数据 + 缓存）。
 	DeleteDoc(ctx context.Context, req *DeleteDocRequest, opts ...http.CallOption) (rsp *DeleteDocReply, err error)
@@ -340,6 +409,8 @@ type RagServiceHTTPClient interface {
 	DocContent(ctx context.Context, req *DocContentRequest, opts ...http.CallOption) (rsp *DocContentReply, err error)
 	// ExtractText ExtractText 解析文件为纯文本，不入库（前端预览/编辑用）。
 	ExtractText(ctx context.Context, req *ExtractTextRequest, opts ...http.CallOption) (rsp *ExtractTextReply, err error)
+	// GetIngestProgress GetIngestProgress 查询入库执行进度（V2 前端步骤条轮询）。
+	GetIngestProgress(ctx context.Context, req *GetIngestProgressRequest, opts ...http.CallOption) (rsp *IngestProgressReply, err error)
 	// GetStats GetStats 系统概览。
 	GetStats(ctx context.Context, req *GetStatsRequest, opts ...http.CallOption) (rsp *StatsReply, err error)
 	// GraphIngest GraphIngest 图谱构建：LLM 抽取实体与关系后入图集合。
@@ -352,6 +423,10 @@ type RagServiceHTTPClient interface {
 	Ingest(ctx context.Context, req *IngestRequest, opts ...http.CallOption) (rsp *IngestResult, err error)
 	// IngestUrl IngestUrl 在线 URL 导入：服务端拉取网页正文并入库。
 	IngestUrl(ctx context.Context, req *IngestUrlRequest, opts ...http.CallOption) (rsp *IngestResult, err error)
+	// IngestUrlWithProgress IngestUrlWithProgress 在线 URL 导入（V2）：多带 progress_id。
+	IngestUrlWithProgress(ctx context.Context, req *IngestUrlWithProgressRequest, opts ...http.CallOption) (rsp *IngestResult, err error)
+	// IngestWithProgress IngestWithProgress 文本入库（V2）：多带 progress_id，入库期间由前端轮询进度。
+	IngestWithProgress(ctx context.Context, req *IngestWithProgressRequest, opts ...http.CallOption) (rsp *IngestResult, err error)
 	// ListDocs ListDocs 文档列表。
 	ListDocs(ctx context.Context, req *ListDocsRequest, opts ...http.CallOption) (rsp *ListDocsReply, err error)
 	// ListFormats ListFormats 支持的文件格式清单。
@@ -416,6 +491,23 @@ func (c *RagServiceHTTPClientImpl) ExtractText(ctx context.Context, in *ExtractT
 		http.PathTemplate(pattern),
 	}, opts...)
 	err := c.cc.Invoke(ctx, "POST", path, in.File, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetIngestProgress GetIngestProgress 查询入库执行进度（V2 前端步骤条轮询）。
+func (c *RagServiceHTTPClientImpl) GetIngestProgress(ctx context.Context, in *GetIngestProgressRequest, opts ...http.CallOption) (*IngestProgressReply, error) {
+	var out IngestProgressReply
+	pattern := "/api/v2/ingest-progress"
+	path := http.BuildPath(pattern, in, http.WithQueryParams())
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.Operation(OperationRagServiceGetIngestProgress),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -519,6 +611,42 @@ func (c *RagServiceHTTPClientImpl) IngestUrl(ctx context.Context, in *IngestUrlR
 		http.Accept("application/protojson"),
 		http.ContentType("application/protojson"),
 		http.Operation(OperationRagServiceIngestUrl),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// IngestUrlWithProgress IngestUrlWithProgress 在线 URL 导入（V2）：多带 progress_id。
+func (c *RagServiceHTTPClientImpl) IngestUrlWithProgress(ctx context.Context, in *IngestUrlWithProgressRequest, opts ...http.CallOption) (*IngestResult, error) {
+	var out IngestResult
+	pattern := "/api/v2/ingest-url"
+	path := http.BuildPath(pattern, in)
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.ContentType("application/protojson"),
+		http.Operation(OperationRagServiceIngestUrlWithProgress),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// IngestWithProgress IngestWithProgress 文本入库（V2）：多带 progress_id，入库期间由前端轮询进度。
+func (c *RagServiceHTTPClientImpl) IngestWithProgress(ctx context.Context, in *IngestWithProgressRequest, opts ...http.CallOption) (*IngestResult, error) {
+	var out IngestResult
+	pattern := "/api/v2/ingest"
+	path := http.BuildPath(pattern, in)
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.ContentType("application/protojson"),
+		http.Operation(OperationRagServiceIngestWithProgress),
 		http.PathTemplate(pattern),
 	}, opts...)
 	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)

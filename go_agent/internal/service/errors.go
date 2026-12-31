@@ -24,7 +24,11 @@ import (
 	"go_agent/internal/biz/memory"
 	"go_agent/internal/biz/org"
 	"go_agent/internal/biz/prompt"
+	"go_agent/internal/biz/rag"
+	"go_agent/internal/biz/resource"
 	"go_agent/internal/biz/skill"
+	"go_agent/internal/biz/space"
+	"go_agent/internal/biz/usage"
 )
 
 // badRequest 参数/状态不合法（400）
@@ -274,4 +278,75 @@ func mapOrgErr(err error) error {
 	default:
 		return internalErr(err)
 	}
+}
+
+// ragErr RAG 领域错误 → 传输层错误。
+//
+// 作用域越权是「权限问题」不是「服务器故障」：403 让前端能提示「换个作用域」，
+// 500 只会被当成后端崩了。
+func ragErr(err error) error {
+	switch {
+	case errors.Is(err, rag.ErrInvalidScope):
+		return badRequest(err.Error())
+	case errors.Is(err, rag.ErrScopeForbidden):
+		return forbidden("RAG_SCOPE_FORBIDDEN", err.Error())
+	default:
+		return internalErr(err)
+	}
+}
+
+// mapSpaceErr 知识空间域错误
+func mapSpaceErr(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, space.ErrNotFound):
+		return notFound(err.Error())
+	case errors.Is(err, space.ErrForbidden):
+		return forbidden("FORBIDDEN", err.Error())
+	case errors.Is(err, space.ErrConflict):
+		return conflict(err.Error())
+	case errors.Is(err, space.ErrInvalid), errors.Is(err, space.ErrDepth), errors.Is(err, space.ErrCycle):
+		return badRequest(err.Error())
+	default:
+		return internalErr(err)
+	}
+}
+
+// mapResourceErr 统一资源域错误
+func mapResourceErr(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, resource.ErrNotFound):
+		return notFound(err.Error())
+	case errors.Is(err, resource.ErrForbidden):
+		return forbidden("FORBIDDEN", err.Error())
+	case errors.Is(err, resource.ErrConflict):
+		return conflict(err.Error())
+	case errors.Is(err, resource.ErrInvalid):
+		return badRequest(err.Error())
+	default:
+		return internalErr(err)
+	}
+}
+
+// mapUsageErr 成本中心域错误：只有参数/权限类校验失败，统一按 400 出。
+func mapUsageErr(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, usage.ErrInvalid):
+		return badRequest(err.Error())
+	default:
+		return internalErr(err)
+	}
+}
+
+// errText 错误转进度文案（nil → 空串）。
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }

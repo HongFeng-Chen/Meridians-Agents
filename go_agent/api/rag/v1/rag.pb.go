@@ -2398,6 +2398,358 @@ func (x *UploadAndIngestReply) GetPurged() int32 {
 	return 0
 }
 
+// IngestWithProgressRequest 文本入库（带进度 ID）。
+type IngestWithProgressRequest struct {
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	DocId   string                 `protobuf:"bytes,1,opt,name=doc_id,proto3" json:"doc_id,omitempty"`
+	Source  string                 `protobuf:"bytes,2,opt,name=source,proto3" json:"source,omitempty"`
+	Text    string                 `protobuf:"bytes,3,opt,name=text,proto3" json:"text,omitempty"`
+	Mode    string                 `protobuf:"bytes,4,opt,name=mode,proto3" json:"mode,omitempty"`
+	Scope   string                 `protobuf:"bytes,5,opt,name=scope,proto3" json:"scope,omitempty"`
+	SpaceId string                 `protobuf:"bytes,6,opt,name=space_id,proto3" json:"space_id,omitempty"`
+	// 前端自生成的进度 ID；留空则不上报进度
+	ProgressId    string `protobuf:"bytes,7,opt,name=progress_id,proto3" json:"progress_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IngestWithProgressRequest) Reset() {
+	*x = IngestWithProgressRequest{}
+	mi := &file_rag_v1_rag_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IngestWithProgressRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IngestWithProgressRequest) ProtoMessage() {}
+
+func (x *IngestWithProgressRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rag_v1_rag_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IngestWithProgressRequest.ProtoReflect.Descriptor instead.
+func (*IngestWithProgressRequest) Descriptor() ([]byte, []int) {
+	return file_rag_v1_rag_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *IngestWithProgressRequest) GetDocId() string {
+	if x != nil {
+		return x.DocId
+	}
+	return ""
+}
+
+func (x *IngestWithProgressRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *IngestWithProgressRequest) GetText() string {
+	if x != nil {
+		return x.Text
+	}
+	return ""
+}
+
+func (x *IngestWithProgressRequest) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *IngestWithProgressRequest) GetScope() string {
+	if x != nil {
+		return x.Scope
+	}
+	return ""
+}
+
+func (x *IngestWithProgressRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *IngestWithProgressRequest) GetProgressId() string {
+	if x != nil {
+		return x.ProgressId
+	}
+	return ""
+}
+
+// IngestUrlWithProgressRequest 在线 URL 导入（带进度 ID）。
+type IngestUrlWithProgressRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`
+	DocId         string                 `protobuf:"bytes,2,opt,name=doc_id,proto3" json:"doc_id,omitempty"`
+	Source        string                 `protobuf:"bytes,3,opt,name=source,proto3" json:"source,omitempty"`
+	Mode          string                 `protobuf:"bytes,4,opt,name=mode,proto3" json:"mode,omitempty"`
+	SpaceId       string                 `protobuf:"bytes,5,opt,name=space_id,proto3" json:"space_id,omitempty"`
+	ProgressId    string                 `protobuf:"bytes,6,opt,name=progress_id,proto3" json:"progress_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IngestUrlWithProgressRequest) Reset() {
+	*x = IngestUrlWithProgressRequest{}
+	mi := &file_rag_v1_rag_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IngestUrlWithProgressRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IngestUrlWithProgressRequest) ProtoMessage() {}
+
+func (x *IngestUrlWithProgressRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rag_v1_rag_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IngestUrlWithProgressRequest.ProtoReflect.Descriptor instead.
+func (*IngestUrlWithProgressRequest) Descriptor() ([]byte, []int) {
+	return file_rag_v1_rag_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *IngestUrlWithProgressRequest) GetUrl() string {
+	if x != nil {
+		return x.Url
+	}
+	return ""
+}
+
+func (x *IngestUrlWithProgressRequest) GetDocId() string {
+	if x != nil {
+		return x.DocId
+	}
+	return ""
+}
+
+func (x *IngestUrlWithProgressRequest) GetSource() string {
+	if x != nil {
+		return x.Source
+	}
+	return ""
+}
+
+func (x *IngestUrlWithProgressRequest) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *IngestUrlWithProgressRequest) GetSpaceId() string {
+	if x != nil {
+		return x.SpaceId
+	}
+	return ""
+}
+
+func (x *IngestUrlWithProgressRequest) GetProgressId() string {
+	if x != nil {
+		return x.ProgressId
+	}
+	return ""
+}
+
+type GetIngestProgressRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetIngestProgressRequest) Reset() {
+	*x = GetIngestProgressRequest{}
+	mi := &file_rag_v1_rag_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetIngestProgressRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetIngestProgressRequest) ProtoMessage() {}
+
+func (x *GetIngestProgressRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_rag_v1_rag_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetIngestProgressRequest.ProtoReflect.Descriptor instead.
+func (*GetIngestProgressRequest) Descriptor() ([]byte, []int) {
+	return file_rag_v1_rag_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *GetIngestProgressRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+// IngestProgress 入库进度（前端步骤条数据源）。
+type IngestProgress struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Step          string                 `protobuf:"bytes,1,opt,name=step,proto3" json:"step,omitempty"`
+	Detail        string                 `protobuf:"bytes,2,opt,name=detail,proto3" json:"detail,omitempty"`
+	Done          bool                   `protobuf:"varint,3,opt,name=done,proto3" json:"done,omitempty"`
+	Error         string                 `protobuf:"bytes,4,opt,name=error,proto3" json:"error,omitempty"`
+	UpdatedAt     string                 `protobuf:"bytes,5,opt,name=updated_at,proto3" json:"updated_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IngestProgress) Reset() {
+	*x = IngestProgress{}
+	mi := &file_rag_v1_rag_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IngestProgress) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IngestProgress) ProtoMessage() {}
+
+func (x *IngestProgress) ProtoReflect() protoreflect.Message {
+	mi := &file_rag_v1_rag_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IngestProgress.ProtoReflect.Descriptor instead.
+func (*IngestProgress) Descriptor() ([]byte, []int) {
+	return file_rag_v1_rag_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *IngestProgress) GetStep() string {
+	if x != nil {
+		return x.Step
+	}
+	return ""
+}
+
+func (x *IngestProgress) GetDetail() string {
+	if x != nil {
+		return x.Detail
+	}
+	return ""
+}
+
+func (x *IngestProgress) GetDone() bool {
+	if x != nil {
+		return x.Done
+	}
+	return false
+}
+
+func (x *IngestProgress) GetError() string {
+	if x != nil {
+		return x.Error
+	}
+	return ""
+}
+
+func (x *IngestProgress) GetUpdatedAt() string {
+	if x != nil {
+		return x.UpdatedAt
+	}
+	return ""
+}
+
+type IngestProgressReply struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Found         bool                   `protobuf:"varint,1,opt,name=found,proto3" json:"found,omitempty"`
+	Progress      *IngestProgress        `protobuf:"bytes,2,opt,name=progress,proto3" json:"progress,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *IngestProgressReply) Reset() {
+	*x = IngestProgressReply{}
+	mi := &file_rag_v1_rag_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *IngestProgressReply) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*IngestProgressReply) ProtoMessage() {}
+
+func (x *IngestProgressReply) ProtoReflect() protoreflect.Message {
+	mi := &file_rag_v1_rag_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use IngestProgressReply.ProtoReflect.Descriptor instead.
+func (*IngestProgressReply) Descriptor() ([]byte, []int) {
+	return file_rag_v1_rag_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *IngestProgressReply) GetFound() bool {
+	if x != nil {
+		return x.Found
+	}
+	return false
+}
+
+func (x *IngestProgressReply) GetProgress() *IngestProgress {
+	if x != nil {
+		return x.Progress
+	}
+	return nil
+}
+
 var File_rag_v1_rag_proto protoreflect.FileDescriptor
 
 const file_rag_v1_rag_proto_rawDesc = "" +
@@ -2598,7 +2950,35 @@ const file_rag_v1_rag_proto_rawDesc = "" +
 	"\bentities\x18\b \x01(\x05R\bentities\x12\x1c\n" +
 	"\trelations\x18\t \x01(\x05R\trelations\x12\x16\n" +
 	"\x06purged\x18\n" +
-	" \x01(\x05R\x06purged2\x88\t\n" +
+	" \x01(\x05R\x06purged\"\xc7\x01\n" +
+	"\x19IngestWithProgressRequest\x12\x16\n" +
+	"\x06doc_id\x18\x01 \x01(\tR\x06doc_id\x12\x16\n" +
+	"\x06source\x18\x02 \x01(\tR\x06source\x12\x12\n" +
+	"\x04text\x18\x03 \x01(\tR\x04text\x12\x12\n" +
+	"\x04mode\x18\x04 \x01(\tR\x04mode\x12\x14\n" +
+	"\x05scope\x18\x05 \x01(\tR\x05scope\x12\x1a\n" +
+	"\bspace_id\x18\x06 \x01(\tR\bspace_id\x12 \n" +
+	"\vprogress_id\x18\a \x01(\tR\vprogress_id\"\xb2\x01\n" +
+	"\x1cIngestUrlWithProgressRequest\x12\x10\n" +
+	"\x03url\x18\x01 \x01(\tR\x03url\x12\x16\n" +
+	"\x06doc_id\x18\x02 \x01(\tR\x06doc_id\x12\x16\n" +
+	"\x06source\x18\x03 \x01(\tR\x06source\x12\x12\n" +
+	"\x04mode\x18\x04 \x01(\tR\x04mode\x12\x1a\n" +
+	"\bspace_id\x18\x05 \x01(\tR\bspace_id\x12 \n" +
+	"\vprogress_id\x18\x06 \x01(\tR\vprogress_id\"*\n" +
+	"\x18GetIngestProgressRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\x86\x01\n" +
+	"\x0eIngestProgress\x12\x12\n" +
+	"\x04step\x18\x01 \x01(\tR\x04step\x12\x16\n" +
+	"\x06detail\x18\x02 \x01(\tR\x06detail\x12\x12\n" +
+	"\x04done\x18\x03 \x01(\bR\x04done\x12\x14\n" +
+	"\x05error\x18\x04 \x01(\tR\x05error\x12\x1e\n" +
+	"\n" +
+	"updated_at\x18\x05 \x01(\tR\n" +
+	"updated_at\"_\n" +
+	"\x13IngestProgressReply\x12\x14\n" +
+	"\x05found\x18\x01 \x01(\bR\x05found\x122\n" +
+	"\bprogress\x18\x02 \x01(\v2\x16.rag.v1.IngestProgressR\bprogress2\xdb\v\n" +
 	"\n" +
 	"RagService\x12I\n" +
 	"\x06Health\x12\x15.rag.v1.HealthRequest\x1a\x13.rag.v1.HealthReply\"\x13\x82\xd3\xe4\x93\x02\r\x12\v/api/health\x12M\n" +
@@ -2616,7 +2996,10 @@ const file_rag_v1_rag_proto_rawDesc = "" +
 	"\x0fUploadAndIngest\x12\x1e.rag.v1.UploadAndIngestRequest\x1a\x1c.rag.v1.UploadAndIngestReply\"\x19\x82\xd3\xe4\x93\x02\x13:\x04file\"\v/api/upload\x12d\n" +
 	"\n" +
 	"DocContent\x12\x19.rag.v1.DocContentRequest\x1a\x17.rag.v1.DocContentReply\"\"\x82\xd3\xe4\x93\x02\x1c\x12\x1a/api/docs/{doc_id}/content\x12W\n" +
-	"\tIngestUrl\x12\x18.rag.v1.IngestUrlRequest\x1a\x14.rag.v1.IngestResult\"\x1a\x82\xd3\xe4\x93\x02\x14:\x01*\"\x0f/api/ingest-urlB\x18Z\x16go_agent/api/rag/v1;v1b\x06proto3"
+	"\tIngestUrl\x12\x18.rag.v1.IngestUrlRequest\x1a\x14.rag.v1.IngestResult\"\x1a\x82\xd3\xe4\x93\x02\x14:\x01*\"\x0f/api/ingest-url\x12h\n" +
+	"\x12IngestWithProgress\x12!.rag.v1.IngestWithProgressRequest\x1a\x14.rag.v1.IngestResult\"\x19\x82\xd3\xe4\x93\x02\x13:\x01*\"\x0e/api/v2/ingest\x12r\n" +
+	"\x15IngestUrlWithProgress\x12$.rag.v1.IngestUrlWithProgressRequest\x1a\x14.rag.v1.IngestResult\"\x1d\x82\xd3\xe4\x93\x02\x17:\x01*\"\x12/api/v2/ingest-url\x12s\n" +
+	"\x11GetIngestProgress\x12 .rag.v1.GetIngestProgressRequest\x1a\x1b.rag.v1.IngestProgressReply\"\x1f\x82\xd3\xe4\x93\x02\x19\x12\x17/api/v2/ingest-progressB\x18Z\x16go_agent/api/rag/v1;v1b\x06proto3"
 
 var (
 	file_rag_v1_rag_proto_rawDescOnce sync.Once
@@ -2630,40 +3013,45 @@ func file_rag_v1_rag_proto_rawDescGZIP() []byte {
 	return file_rag_v1_rag_proto_rawDescData
 }
 
-var file_rag_v1_rag_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_rag_v1_rag_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
 var file_rag_v1_rag_proto_goTypes = []any{
-	(*RagInfo)(nil),                // 0: rag.v1.RagInfo
-	(*Hit)(nil),                    // 1: rag.v1.Hit
-	(*Entity)(nil),                 // 2: rag.v1.Entity
-	(*Relation)(nil),               // 3: rag.v1.Relation
-	(*Answer)(nil),                 // 4: rag.v1.Answer
-	(*GraphAnswer)(nil),            // 5: rag.v1.GraphAnswer
-	(*Document)(nil),               // 6: rag.v1.Document
-	(*IngestResult)(nil),           // 7: rag.v1.IngestResult
-	(*Format)(nil),                 // 8: rag.v1.Format
-	(*HealthRequest)(nil),          // 9: rag.v1.HealthRequest
-	(*HealthReply)(nil),            // 10: rag.v1.HealthReply
-	(*IngestRequest)(nil),          // 11: rag.v1.IngestRequest
-	(*QueryRequest)(nil),           // 12: rag.v1.QueryRequest
-	(*GraphQueryRequest)(nil),      // 13: rag.v1.GraphQueryRequest
-	(*GetStatsRequest)(nil),        // 14: rag.v1.GetStatsRequest
-	(*StatsReply)(nil),             // 15: rag.v1.StatsReply
-	(*ListDocsRequest)(nil),        // 16: rag.v1.ListDocsRequest
-	(*ListDocsReply)(nil),          // 17: rag.v1.ListDocsReply
-	(*DeleteDocRequest)(nil),       // 18: rag.v1.DeleteDocRequest
-	(*DeleteDocReply)(nil),         // 19: rag.v1.DeleteDocReply
-	(*ListFormatsRequest)(nil),     // 20: rag.v1.ListFormatsRequest
-	(*ListFormatsReply)(nil),       // 21: rag.v1.ListFormatsReply
-	(*ExtractTextRequest)(nil),     // 22: rag.v1.ExtractTextRequest
-	(*ExtractTextReply)(nil),       // 23: rag.v1.ExtractTextReply
-	(*DocContentRequest)(nil),      // 24: rag.v1.DocContentRequest
-	(*GraphEntity)(nil),            // 25: rag.v1.GraphEntity
-	(*GraphRelation)(nil),          // 26: rag.v1.GraphRelation
-	(*DocContentReply)(nil),        // 27: rag.v1.DocContentReply
-	(*IngestUrlRequest)(nil),       // 28: rag.v1.IngestUrlRequest
-	(*UploadAndIngestRequest)(nil), // 29: rag.v1.UploadAndIngestRequest
-	(*UploadAndIngestReply)(nil),   // 30: rag.v1.UploadAndIngestReply
-	nil,                            // 31: rag.v1.StatsReply.StoresEntry
+	(*RagInfo)(nil),                      // 0: rag.v1.RagInfo
+	(*Hit)(nil),                          // 1: rag.v1.Hit
+	(*Entity)(nil),                       // 2: rag.v1.Entity
+	(*Relation)(nil),                     // 3: rag.v1.Relation
+	(*Answer)(nil),                       // 4: rag.v1.Answer
+	(*GraphAnswer)(nil),                  // 5: rag.v1.GraphAnswer
+	(*Document)(nil),                     // 6: rag.v1.Document
+	(*IngestResult)(nil),                 // 7: rag.v1.IngestResult
+	(*Format)(nil),                       // 8: rag.v1.Format
+	(*HealthRequest)(nil),                // 9: rag.v1.HealthRequest
+	(*HealthReply)(nil),                  // 10: rag.v1.HealthReply
+	(*IngestRequest)(nil),                // 11: rag.v1.IngestRequest
+	(*QueryRequest)(nil),                 // 12: rag.v1.QueryRequest
+	(*GraphQueryRequest)(nil),            // 13: rag.v1.GraphQueryRequest
+	(*GetStatsRequest)(nil),              // 14: rag.v1.GetStatsRequest
+	(*StatsReply)(nil),                   // 15: rag.v1.StatsReply
+	(*ListDocsRequest)(nil),              // 16: rag.v1.ListDocsRequest
+	(*ListDocsReply)(nil),                // 17: rag.v1.ListDocsReply
+	(*DeleteDocRequest)(nil),             // 18: rag.v1.DeleteDocRequest
+	(*DeleteDocReply)(nil),               // 19: rag.v1.DeleteDocReply
+	(*ListFormatsRequest)(nil),           // 20: rag.v1.ListFormatsRequest
+	(*ListFormatsReply)(nil),             // 21: rag.v1.ListFormatsReply
+	(*ExtractTextRequest)(nil),           // 22: rag.v1.ExtractTextRequest
+	(*ExtractTextReply)(nil),             // 23: rag.v1.ExtractTextReply
+	(*DocContentRequest)(nil),            // 24: rag.v1.DocContentRequest
+	(*GraphEntity)(nil),                  // 25: rag.v1.GraphEntity
+	(*GraphRelation)(nil),                // 26: rag.v1.GraphRelation
+	(*DocContentReply)(nil),              // 27: rag.v1.DocContentReply
+	(*IngestUrlRequest)(nil),             // 28: rag.v1.IngestUrlRequest
+	(*UploadAndIngestRequest)(nil),       // 29: rag.v1.UploadAndIngestRequest
+	(*UploadAndIngestReply)(nil),         // 30: rag.v1.UploadAndIngestReply
+	(*IngestWithProgressRequest)(nil),    // 31: rag.v1.IngestWithProgressRequest
+	(*IngestUrlWithProgressRequest)(nil), // 32: rag.v1.IngestUrlWithProgressRequest
+	(*GetIngestProgressRequest)(nil),     // 33: rag.v1.GetIngestProgressRequest
+	(*IngestProgress)(nil),               // 34: rag.v1.IngestProgress
+	(*IngestProgressReply)(nil),          // 35: rag.v1.IngestProgressReply
+	nil,                                  // 36: rag.v1.StatsReply.StoresEntry
 }
 var file_rag_v1_rag_proto_depIdxs = []int32{
 	1,  // 0: rag.v1.Answer.citations:type_name -> rag.v1.Hit
@@ -2671,43 +3059,50 @@ var file_rag_v1_rag_proto_depIdxs = []int32{
 	3,  // 2: rag.v1.GraphAnswer.relations:type_name -> rag.v1.Relation
 	0,  // 3: rag.v1.HealthReply.rag:type_name -> rag.v1.RagInfo
 	0,  // 4: rag.v1.StatsReply.rag:type_name -> rag.v1.RagInfo
-	31, // 5: rag.v1.StatsReply.stores:type_name -> rag.v1.StatsReply.StoresEntry
+	36, // 5: rag.v1.StatsReply.stores:type_name -> rag.v1.StatsReply.StoresEntry
 	6,  // 6: rag.v1.ListDocsReply.docs:type_name -> rag.v1.Document
 	8,  // 7: rag.v1.ListFormatsReply.formats:type_name -> rag.v1.Format
 	1,  // 8: rag.v1.DocContentReply.items:type_name -> rag.v1.Hit
 	25, // 9: rag.v1.DocContentReply.graph_entities:type_name -> rag.v1.GraphEntity
 	26, // 10: rag.v1.DocContentReply.graph_relations:type_name -> rag.v1.GraphRelation
-	9,  // 11: rag.v1.RagService.Health:input_type -> rag.v1.HealthRequest
-	11, // 12: rag.v1.RagService.Ingest:input_type -> rag.v1.IngestRequest
-	12, // 13: rag.v1.RagService.Query:input_type -> rag.v1.QueryRequest
-	11, // 14: rag.v1.RagService.GraphIngest:input_type -> rag.v1.IngestRequest
-	13, // 15: rag.v1.RagService.GraphQuery:input_type -> rag.v1.GraphQueryRequest
-	14, // 16: rag.v1.RagService.GetStats:input_type -> rag.v1.GetStatsRequest
-	16, // 17: rag.v1.RagService.ListDocs:input_type -> rag.v1.ListDocsRequest
-	18, // 18: rag.v1.RagService.DeleteDoc:input_type -> rag.v1.DeleteDocRequest
-	20, // 19: rag.v1.RagService.ListFormats:input_type -> rag.v1.ListFormatsRequest
-	22, // 20: rag.v1.RagService.ExtractText:input_type -> rag.v1.ExtractTextRequest
-	29, // 21: rag.v1.RagService.UploadAndIngest:input_type -> rag.v1.UploadAndIngestRequest
-	24, // 22: rag.v1.RagService.DocContent:input_type -> rag.v1.DocContentRequest
-	28, // 23: rag.v1.RagService.IngestUrl:input_type -> rag.v1.IngestUrlRequest
-	10, // 24: rag.v1.RagService.Health:output_type -> rag.v1.HealthReply
-	7,  // 25: rag.v1.RagService.Ingest:output_type -> rag.v1.IngestResult
-	4,  // 26: rag.v1.RagService.Query:output_type -> rag.v1.Answer
-	7,  // 27: rag.v1.RagService.GraphIngest:output_type -> rag.v1.IngestResult
-	5,  // 28: rag.v1.RagService.GraphQuery:output_type -> rag.v1.GraphAnswer
-	15, // 29: rag.v1.RagService.GetStats:output_type -> rag.v1.StatsReply
-	17, // 30: rag.v1.RagService.ListDocs:output_type -> rag.v1.ListDocsReply
-	19, // 31: rag.v1.RagService.DeleteDoc:output_type -> rag.v1.DeleteDocReply
-	21, // 32: rag.v1.RagService.ListFormats:output_type -> rag.v1.ListFormatsReply
-	23, // 33: rag.v1.RagService.ExtractText:output_type -> rag.v1.ExtractTextReply
-	30, // 34: rag.v1.RagService.UploadAndIngest:output_type -> rag.v1.UploadAndIngestReply
-	27, // 35: rag.v1.RagService.DocContent:output_type -> rag.v1.DocContentReply
-	7,  // 36: rag.v1.RagService.IngestUrl:output_type -> rag.v1.IngestResult
-	24, // [24:37] is the sub-list for method output_type
-	11, // [11:24] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	34, // 11: rag.v1.IngestProgressReply.progress:type_name -> rag.v1.IngestProgress
+	9,  // 12: rag.v1.RagService.Health:input_type -> rag.v1.HealthRequest
+	11, // 13: rag.v1.RagService.Ingest:input_type -> rag.v1.IngestRequest
+	12, // 14: rag.v1.RagService.Query:input_type -> rag.v1.QueryRequest
+	11, // 15: rag.v1.RagService.GraphIngest:input_type -> rag.v1.IngestRequest
+	13, // 16: rag.v1.RagService.GraphQuery:input_type -> rag.v1.GraphQueryRequest
+	14, // 17: rag.v1.RagService.GetStats:input_type -> rag.v1.GetStatsRequest
+	16, // 18: rag.v1.RagService.ListDocs:input_type -> rag.v1.ListDocsRequest
+	18, // 19: rag.v1.RagService.DeleteDoc:input_type -> rag.v1.DeleteDocRequest
+	20, // 20: rag.v1.RagService.ListFormats:input_type -> rag.v1.ListFormatsRequest
+	22, // 21: rag.v1.RagService.ExtractText:input_type -> rag.v1.ExtractTextRequest
+	29, // 22: rag.v1.RagService.UploadAndIngest:input_type -> rag.v1.UploadAndIngestRequest
+	24, // 23: rag.v1.RagService.DocContent:input_type -> rag.v1.DocContentRequest
+	28, // 24: rag.v1.RagService.IngestUrl:input_type -> rag.v1.IngestUrlRequest
+	31, // 25: rag.v1.RagService.IngestWithProgress:input_type -> rag.v1.IngestWithProgressRequest
+	32, // 26: rag.v1.RagService.IngestUrlWithProgress:input_type -> rag.v1.IngestUrlWithProgressRequest
+	33, // 27: rag.v1.RagService.GetIngestProgress:input_type -> rag.v1.GetIngestProgressRequest
+	10, // 28: rag.v1.RagService.Health:output_type -> rag.v1.HealthReply
+	7,  // 29: rag.v1.RagService.Ingest:output_type -> rag.v1.IngestResult
+	4,  // 30: rag.v1.RagService.Query:output_type -> rag.v1.Answer
+	7,  // 31: rag.v1.RagService.GraphIngest:output_type -> rag.v1.IngestResult
+	5,  // 32: rag.v1.RagService.GraphQuery:output_type -> rag.v1.GraphAnswer
+	15, // 33: rag.v1.RagService.GetStats:output_type -> rag.v1.StatsReply
+	17, // 34: rag.v1.RagService.ListDocs:output_type -> rag.v1.ListDocsReply
+	19, // 35: rag.v1.RagService.DeleteDoc:output_type -> rag.v1.DeleteDocReply
+	21, // 36: rag.v1.RagService.ListFormats:output_type -> rag.v1.ListFormatsReply
+	23, // 37: rag.v1.RagService.ExtractText:output_type -> rag.v1.ExtractTextReply
+	30, // 38: rag.v1.RagService.UploadAndIngest:output_type -> rag.v1.UploadAndIngestReply
+	27, // 39: rag.v1.RagService.DocContent:output_type -> rag.v1.DocContentReply
+	7,  // 40: rag.v1.RagService.IngestUrl:output_type -> rag.v1.IngestResult
+	7,  // 41: rag.v1.RagService.IngestWithProgress:output_type -> rag.v1.IngestResult
+	7,  // 42: rag.v1.RagService.IngestUrlWithProgress:output_type -> rag.v1.IngestResult
+	35, // 43: rag.v1.RagService.GetIngestProgress:output_type -> rag.v1.IngestProgressReply
+	28, // [28:44] is the sub-list for method output_type
+	12, // [12:28] is the sub-list for method input_type
+	12, // [12:12] is the sub-list for extension type_name
+	12, // [12:12] is the sub-list for extension extendee
+	0,  // [0:12] is the sub-list for field type_name
 }
 
 func init() { file_rag_v1_rag_proto_init() }
@@ -2721,7 +3116,7 @@ func file_rag_v1_rag_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_rag_v1_rag_proto_rawDesc), len(file_rag_v1_rag_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   32,
+			NumMessages:   37,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

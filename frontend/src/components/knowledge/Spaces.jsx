@@ -283,10 +283,10 @@ export default function Spaces({ onChanged }) {
   const load = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [s, u] = await Promise.all([v2.spaces(), admin.listUsers({ limit: 200 }).catch(() => ({ users: [] }))]);
+      const [s, u] = await Promise.all([v2.spaces(), admin.listUsers({}).catch(() => ({ items: [] }))]);
       const list = s?.spaces || [];
       setSpaces(list);
-      setUsers(u?.users || []);
+      setUsers(u?.items || []);
       if (!silent && !selectedId && list.length) {
         setSelectedId(list[0].space_id);
         setExpanded(new Set(list.map((x) => x.space_id)));

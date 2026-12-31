@@ -19,8 +19,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-kratos/kratos/v3/log"
 	"go_agent/internal/pkg/identity"
+
+	"github.com/go-kratos/kratos/v3/log"
 )
 
 // syncChunkLimit 重建原文时最多取回的分块数（1 万块 ≈ 数百万字符，足够覆盖现有文档）。

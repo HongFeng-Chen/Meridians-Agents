@@ -529,10 +529,10 @@ export default function Mcp() {
     setShareTarget(s); setSharePick(''); setShareError(''); setShares([]);
     try {
       const [us, ss] = await Promise.all([
-        admin.listUsers({ limit: 200 }).catch(() => ({ users: [] })),
+        admin.listUsers({}).catch(() => ({ items: [] })),
         v2.mcpShares(s.name),
       ]);
-      setShareUsers(us.users || []);
+      setShareUsers(us.items || []);
       setShares(ss.shares || []);
     } catch (e) { setShareError(String(e?.message || e)); }
   };
@@ -618,8 +618,8 @@ export default function Mcp() {
       approvers: Array.isArray(tool.approvers) ? [...tool.approvers] : [],
     });
     try {
-      const us = await admin.listUsers({ limit: 200 });
-      setPolicyUsers(us.users || []);
+      const us = await admin.listUsers({});
+      setPolicyUsers(us.items || []);
     } catch {
       setPolicyUsers([]);
     }

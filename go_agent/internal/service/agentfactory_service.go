@@ -132,46 +132,8 @@ func (s *AgentFactoryService) ListAgentDefs(ctx context.Context, req *v1.ListAge
 		Limit:   int(req.GetLimit()),
 	}
 	f.Enabled = parseBoolFilter(req.GetEnabled())
-	// 归属过滤：管理员看全部；普通用户按租户 + 资源级授权过滤。
-	// 未登记的历史 Agent（升级前创建的）保持可见，避免升级即丢数据。
-	if !identity.AdminAllowed(ctx) {
-		p := principal.From(ctx)
-		f.TenantID = p.TenantID
-		registered, err := s.resUC.ListRegisteredIDs(ctx, resource.TypeAgent)
-		if err != nil {
-			return nil, mapAgentFactoryErr(err)
-		}
-		visible, err := s.resUC.List(ctx, p, resource.Filter{ResourceType: resource.TypeAgent})
-		if err != nil {
-			return nil, mapAgentFactoryErr(err)
-		}
-		known := make(map[string]bool, len(registered))
-		for _, rid := range registered {
-			known[rid] = true
-		}
-		keys := make([]string, 0, len(visible))
-		for _, r := range visible {
-			keys = append(keys, strings.TrimPrefix(r.ResourceID, "agent:"))
-		}
-		// 历史 Agent（没有 resource_metadata 记录）按 owner 字段兜底：
-		// owner 为空/default 视为同租户可见，其他归属人不可见。
-		defs, err := s.uc.ListDefs(ctx, agentfactory.DefFilter{TenantID: p.TenantID, Limit: 1000})
-		if err != nil {
-			return nil, mapAgentFactoryErr(err)
-		}
-		granted := make(map[string]bool, len(keys))
-		for _, k := range keys {
-			granted[k] = true
-		}
-		for _, d := range defs {
-			if granted[d.AgentKey] {
-				continue // 已在 visible 列表里
-			}
-			if !known[agentResourceID(d.AgentKey)] && (d.OwnerID == "" || d.OwnerID == "default") {
-				keys = append(keys, d.AgentKey)
-			}
-		}
-		f.VisibleKeys = keys
+	if err := s.applyAgentVisibility(ctx, &f); err != nil {
+		return nil, mapAgentFactoryErr(err)
 	}
 	defs, err := s.uc.ListDefs(ctx, f)
 	if err != nil {
@@ -184,14 +146,65 @@ func (s *AgentFactoryService) ListAgentDefs(ctx context.Context, req *v1.ListAge
 	return &v1.ListAgentDefsReply{Agents: out, Total: int64(len(out))}, nil
 }
 
+// applyAgentVisibility 归属过滤：管理员看全部；普通用户按租户 + 资源级授权过滤。
+// 未登记的历史 Agent（升级前创建的）保持可见，避免升级即丢数据。
+func (s *AgentFactoryService) applyAgentVisibility(ctx context.Context, f *agentfactory.DefFilter) error {
+	if identity.AdminAllowed(ctx) {
+		return nil
+	}
+	p := principal.From(ctx)
+	f.TenantID = p.TenantID
+	registered, err := s.resUC.ListRegisteredIDs(ctx, resource.TypeAgent)
+	if err != nil {
+		return err
+	}
+	visible, err := s.resUC.List(ctx, p, resource.Filter{ResourceType: resource.TypeAgent})
+	if err != nil {
+		return err
+	}
+	known := make(map[string]bool, len(registered))
+	for _, rid := range registered {
+		known[rid] = true
+	}
+	keys := make([]string, 0, len(visible))
+	granted := make(map[string]bool, len(visible))
+	for _, r := range visible {
+		k := strings.TrimPrefix(r.ResourceID, "agent:")
+		keys = append(keys, k)
+		granted[k] = true
+	}
+	// 历史 Agent（没有 resource_metadata 记录）按 owner 字段兜底：
+	// owner 为空/default 视为同租户可见，其他归属人不可见。
+	defs, err := s.uc.ListDefs(ctx, agentfactory.DefFilter{TenantID: p.TenantID, Limit: 1000})
+	if err != nil {
+		return err
+	}
+	for i := range defs {
+		d := &defs[i]
+		if granted[d.AgentKey] {
+			continue // 已在 visible 列表里
+		}
+		if !known[agentResourceID(d.AgentKey)] && (d.OwnerID == "" || d.OwnerID == "default") {
+			keys = append(keys, d.AgentKey)
+		}
+	}
+	f.VisibleKeys = keys
+	return nil
+}
+
 func (s *AgentFactoryService) CreateAgentDef(ctx context.Context, req *v1.AgentInput) (*v1.AgentDef, error) {
 	def, err := s.uc.CreateDef(ctx, agentInputFromProto(req))
 	if err != nil {
 		return nil, mapAgentFactoryErr(err)
 	}
+	return s.attachAgentResource(ctx, def)
+}
+
+// attachAgentResource 转协议并登记资源授权；登记失败回滚定义，
+// 不留「创建成功但没人能再管理」的孤儿。
+func (s *AgentFactoryService) attachAgentResource(ctx context.Context, def *agentfactory.AgentDef) (*v1.AgentDef, error) {
 	out := toAgentDef(def)
 	if err := s.registerAgentResource(ctx, out); err != nil {
-		// 回滚：登记失败等价于「Agent 创建失败」，不能留下不可管理的孤儿
 		_ = s.uc.DeleteDef(ctx, def.ID)
 		return nil, kerrors.InternalServer("AGENT_REGISTER_FAILED", fmt.Sprintf("登记 Agent 资源授权失败: %v", err))
 	}
@@ -203,10 +216,9 @@ func (s *AgentFactoryService) CreateAgentByLLM(ctx context.Context, req *v1.Crea
 	if err != nil {
 		return nil, mapAgentFactoryErr(err)
 	}
-	out := toAgentDef(def)
-	if err := s.registerAgentResource(ctx, out); err != nil {
-		_ = s.uc.DeleteDef(ctx, def.ID)
-		return nil, kerrors.InternalServer("AGENT_REGISTER_FAILED", fmt.Sprintf("登记 Agent 资源授权失败: %v", err))
+	out, err := s.attachAgentResource(ctx, def)
+	if err != nil {
+		return nil, err
 	}
 	return &v1.CreateAgentByLLMReply{Agent: out, RawOutput: raw}, nil
 }
@@ -446,126 +458,8 @@ func (s *AgentFactoryService) ListTaskEvents(ctx context.Context, req *v1.ListTa
 		return nil, mapAgentFactoryErr(err)
 	}
 	out := make([]*v1.TaskEvent, 0, len(events))
-	for _, e := range events {
-		out = append(out, &v1.TaskEvent{
-			Id:        e.ID,
-			TaskId:    e.TaskID,
-			Turn:      int32(e.Turn),
-			Type:      e.Type,
-			Payload:   e.Payload,
-			CreatedAt: formatTS(e.CreatedAt),
-		})
+	for i := range events {
+		out = append(out, toTaskEvent(&events[i]))
 	}
 	return &v1.ListTaskEventsReply{Events: out}, nil
-}
-
-// ———— DO ↔ 消息转换 ————
-
-func toAgentDef(d *agentfactory.AgentDef) *v1.AgentDef {
-	if d == nil {
-		return nil
-	}
-	return &v1.AgentDef{
-		Id:                   d.ID,
-		AgentKey:             d.AgentKey,
-		Name:                 d.Name,
-		Description:          d.Description,
-		System:               d.System,
-		LlmModel:             d.LLMModel,
-		LlmSource:            d.LLMSource,
-		GraphType:            d.GraphType,
-		AutoCompose:          d.AutoCompose,
-		RequireApproval:      d.RequireApproval,
-		ApprovalTimeoutHours: int32(d.ApprovalTimeoutHours),
-		RiskPauseLevel:       d.RiskPauseLevel,
-		Capabilities:         d.Capabilities,
-		Middlewares:          d.Middlewares,
-		MaxTurns:             int32(d.MaxTurns),
-		Sandbox:              d.Sandbox,
-		Source:               d.Source,
-		Version:              int32(d.Version),
-		Enabled:              d.Enabled,
-		Vectorized:           d.Vectorized,
-		CreatedAt:            formatTS(d.CreatedAt),
-		UpdatedAt:            formatTS(d.UpdatedAt),
-		Role:                 d.Role,
-		Orchestration:        d.Orchestration,
-		Members:              d.Members,
-		SupervisorKey:        d.SupervisorKey,
-		SupervisionScope:     d.SupervisionScope,
-		RiskAgentKey:         d.RiskAgentKey,
-		AutoRun:              d.AutoRun,
-		CronExpr:             d.CronExpr,
-		CronInput:            d.CronInput,
-		NextRunAt:            formatTS(d.NextRunAt),
-		LastRunAt:            formatTS(d.LastRunAt),
-		Flow:                 d.Flow,
-		OwnerId:              d.OwnerID,
-		TenantId:             d.TenantID,
-	}
-}
-
-func agentInputFromProto(in *v1.AgentInput) agentfactory.AgentInput {
-	if in == nil {
-		return agentfactory.AgentInput{}
-	}
-	return agentfactory.AgentInput{
-		AgentKey:             in.GetAgentKey(),
-		Name:                 in.GetName(),
-		Description:          in.GetDescription(),
-		System:               in.GetSystem(),
-		LLMModel:             in.GetLlmModel(),
-		LLMSource:            in.GetLlmSource(),
-		GraphType:            in.GetGraphType(),
-		AutoCompose:          in.GetAutoCompose(),
-		RequireApproval:      in.GetRequireApproval(),
-		ApprovalTimeoutHours: int(in.GetApprovalTimeoutHours()),
-		RiskPauseLevel:       in.GetRiskPauseLevel(),
-		Capabilities:         in.GetCapabilities(),
-		Middlewares:          in.GetMiddlewares(),
-		MaxTurns:             int(in.GetMaxTurns()),
-		Sandbox:              in.GetSandbox(),
-		Role:                 in.GetRole(),
-		Orchestration:        in.GetOrchestration(),
-		Members:              in.GetMembers(),
-		SupervisorKey:        in.GetSupervisorKey(),
-		SupervisionScope:     in.GetSupervisionScope(),
-		RiskAgentKey:         in.GetRiskAgentKey(),
-		AutoRun:              in.GetAutoRun(),
-		CronExpr:             in.GetCronExpr(),
-		CronInput:            in.GetCronInput(),
-		Flow:                 in.GetFlow(),
-	}
-}
-
-func toAgentTask(t *agentfactory.Task) *v1.AgentTask {
-	if t == nil {
-		return nil
-	}
-	return &v1.AgentTask{
-		Id:           t.ID,
-		AgentDefId:   t.AgentDefID,
-		AgentKey:     t.AgentKey,
-		Title:        t.Title,
-		Input:        t.Input,
-		Status:       t.Status,
-		Progress:     int32(t.Progress),
-		Result:       t.Result,
-		ErrorMsg:     t.ErrorMsg,
-		ParentTaskId: t.ParentTaskID,
-		Depth:        int32(t.Depth),
-		CreatedAt:    formatTS(t.CreatedAt),
-		StartedAt:    formatTS(t.StartedAt),
-		FinishedAt:   formatTS(t.FinishedAt),
-		Archived:     t.Archived,
-		ConvId:       t.ConvID,
-		UserId:       t.UserID,
-		SnapshotId:   t.SnapshotID,
-		TraceId:      t.TraceID,
-		// DelegatedCaps 是 nil/空 有区别的三态：nil = 未受限（按 Agent 自身配置跑），
-		// 空切片 = 已被上游收紧到「什么都不许」。proto3 的 repeated 表达不了前者，
-		// 所以另用一个布尔带出「是否受限」。
-		DelegatedCaps:       t.DelegatedCaps,
-		DelegatedRestricted: t.DelegatedCaps != nil,
-	}
 }

@@ -51,6 +51,10 @@ const (
 	MCPService_DeleteMCPTool_FullMethodName       = "/mcp.v1.MCPService/DeleteMCPTool"
 	MCPService_CallMCPTool_FullMethodName         = "/mcp.v1.MCPService/CallMCPTool"
 	MCPService_PreviewMCPProxySpec_FullMethodName = "/mcp.v1.MCPService/PreviewMCPProxySpec"
+	MCPService_ListToolApprovals_FullMethodName   = "/mcp.v1.MCPService/ListToolApprovals"
+	MCPService_GetToolApproval_FullMethodName     = "/mcp.v1.MCPService/GetToolApproval"
+	MCPService_ApproveToolApproval_FullMethodName = "/mcp.v1.MCPService/ApproveToolApproval"
+	MCPService_DenyToolApproval_FullMethodName    = "/mcp.v1.MCPService/DenyToolApproval"
 )
 
 // MCPServiceClient is the client API for MCPService service.
@@ -105,6 +109,14 @@ type MCPServiceClient interface {
 	CallMCPTool(ctx context.Context, in *CallMCPToolRequest, opts ...grpc.CallOption) (*CallMCPToolReply, error)
 	// PreviewMCPProxySpec 解析 Swagger/OpenAPI 文档，预览可导入的接口（不落库）。
 	PreviewMCPProxySpec(ctx context.Context, in *PreviewMCPProxySpecRequest, opts ...grpc.CallOption) (*PreviewMCPProxySpecReply, error)
+	// ListToolApprovals 待审批 / 已处理审批单列表（管理面）。
+	ListToolApprovals(ctx context.Context, in *ListToolApprovalsRequest, opts ...grpc.CallOption) (*ListToolApprovalsReply, error)
+	// GetToolApproval 审批单详情。
+	GetToolApproval(ctx context.Context, in *GetToolApprovalRequest, opts ...grpc.CallOption) (*ToolApproval, error)
+	// ApproveToolApproval 批准审批单（批准后调用方带审批令牌重放原调用）。
+	ApproveToolApproval(ctx context.Context, in *ApproveToolApprovalRequest, opts ...grpc.CallOption) (*ToolApproval, error)
+	// DenyToolApproval 驳回审批单。
+	DenyToolApproval(ctx context.Context, in *DenyToolApprovalRequest, opts ...grpc.CallOption) (*ToolApproval, error)
 }
 
 type mCPServiceClient struct {
@@ -345,6 +357,46 @@ func (c *mCPServiceClient) PreviewMCPProxySpec(ctx context.Context, in *PreviewM
 	return out, nil
 }
 
+func (c *mCPServiceClient) ListToolApprovals(ctx context.Context, in *ListToolApprovalsRequest, opts ...grpc.CallOption) (*ListToolApprovalsReply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListToolApprovalsReply)
+	err := c.cc.Invoke(ctx, MCPService_ListToolApprovals_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *mCPServiceClient) GetToolApproval(ctx context.Context, in *GetToolApprovalRequest, opts ...grpc.CallOption) (*ToolApproval, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ToolApproval)
+	err := c.cc.Invoke(ctx, MCPService_GetToolApproval_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *mCPServiceClient) ApproveToolApproval(ctx context.Context, in *ApproveToolApprovalRequest, opts ...grpc.CallOption) (*ToolApproval, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ToolApproval)
+	err := c.cc.Invoke(ctx, MCPService_ApproveToolApproval_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *mCPServiceClient) DenyToolApproval(ctx context.Context, in *DenyToolApprovalRequest, opts ...grpc.CallOption) (*ToolApproval, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ToolApproval)
+	err := c.cc.Invoke(ctx, MCPService_DenyToolApproval_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MCPServiceServer is the server API for MCPService service.
 // All implementations must embed UnimplementedMCPServiceServer
 // for forward compatibility.
@@ -397,6 +449,14 @@ type MCPServiceServer interface {
 	CallMCPTool(context.Context, *CallMCPToolRequest) (*CallMCPToolReply, error)
 	// PreviewMCPProxySpec 解析 Swagger/OpenAPI 文档，预览可导入的接口（不落库）。
 	PreviewMCPProxySpec(context.Context, *PreviewMCPProxySpecRequest) (*PreviewMCPProxySpecReply, error)
+	// ListToolApprovals 待审批 / 已处理审批单列表（管理面）。
+	ListToolApprovals(context.Context, *ListToolApprovalsRequest) (*ListToolApprovalsReply, error)
+	// GetToolApproval 审批单详情。
+	GetToolApproval(context.Context, *GetToolApprovalRequest) (*ToolApproval, error)
+	// ApproveToolApproval 批准审批单（批准后调用方带审批令牌重放原调用）。
+	ApproveToolApproval(context.Context, *ApproveToolApprovalRequest) (*ToolApproval, error)
+	// DenyToolApproval 驳回审批单。
+	DenyToolApproval(context.Context, *DenyToolApprovalRequest) (*ToolApproval, error)
 	mustEmbedUnimplementedMCPServiceServer()
 }
 
@@ -475,6 +535,18 @@ func (UnimplementedMCPServiceServer) CallMCPTool(context.Context, *CallMCPToolRe
 }
 func (UnimplementedMCPServiceServer) PreviewMCPProxySpec(context.Context, *PreviewMCPProxySpecRequest) (*PreviewMCPProxySpecReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method PreviewMCPProxySpec not implemented")
+}
+func (UnimplementedMCPServiceServer) ListToolApprovals(context.Context, *ListToolApprovalsRequest) (*ListToolApprovalsReply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListToolApprovals not implemented")
+}
+func (UnimplementedMCPServiceServer) GetToolApproval(context.Context, *GetToolApprovalRequest) (*ToolApproval, error) {
+	return nil, status.Error(codes.Unimplemented, "method GetToolApproval not implemented")
+}
+func (UnimplementedMCPServiceServer) ApproveToolApproval(context.Context, *ApproveToolApprovalRequest) (*ToolApproval, error) {
+	return nil, status.Error(codes.Unimplemented, "method ApproveToolApproval not implemented")
+}
+func (UnimplementedMCPServiceServer) DenyToolApproval(context.Context, *DenyToolApprovalRequest) (*ToolApproval, error) {
+	return nil, status.Error(codes.Unimplemented, "method DenyToolApproval not implemented")
 }
 func (UnimplementedMCPServiceServer) mustEmbedUnimplementedMCPServiceServer() {}
 func (UnimplementedMCPServiceServer) testEmbeddedByValue()                    {}
@@ -911,6 +983,78 @@ func _MCPService_PreviewMCPProxySpec_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MCPService_ListToolApprovals_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListToolApprovalsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MCPServiceServer).ListToolApprovals(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MCPService_ListToolApprovals_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MCPServiceServer).ListToolApprovals(ctx, req.(*ListToolApprovalsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MCPService_GetToolApproval_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetToolApprovalRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MCPServiceServer).GetToolApproval(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MCPService_GetToolApproval_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MCPServiceServer).GetToolApproval(ctx, req.(*GetToolApprovalRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MCPService_ApproveToolApproval_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ApproveToolApprovalRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MCPServiceServer).ApproveToolApproval(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MCPService_ApproveToolApproval_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MCPServiceServer).ApproveToolApproval(ctx, req.(*ApproveToolApprovalRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MCPService_DenyToolApproval_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DenyToolApprovalRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MCPServiceServer).DenyToolApproval(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MCPService_DenyToolApproval_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MCPServiceServer).DenyToolApproval(ctx, req.(*DenyToolApprovalRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // MCPService_ServiceDesc is the grpc.ServiceDesc for MCPService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1009,6 +1153,22 @@ var MCPService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "PreviewMCPProxySpec",
 			Handler:    _MCPService_PreviewMCPProxySpec_Handler,
+		},
+		{
+			MethodName: "ListToolApprovals",
+			Handler:    _MCPService_ListToolApprovals_Handler,
+		},
+		{
+			MethodName: "GetToolApproval",
+			Handler:    _MCPService_GetToolApproval_Handler,
+		},
+		{
+			MethodName: "ApproveToolApproval",
+			Handler:    _MCPService_ApproveToolApproval_Handler,
+		},
+		{
+			MethodName: "DenyToolApproval",
+			Handler:    _MCPService_DenyToolApproval_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

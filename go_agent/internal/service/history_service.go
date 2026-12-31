@@ -88,6 +88,6 @@ func toHistory(h history.Record) *v1.History {
 		Detail:    h.Detail,
 		Ok:        h.OK,
 		LatencyMs: h.LatencyMS,
-		CreatedAt: formatTS(h.CreatedAt),
+		CreatedAt: formatTime(h.CreatedAt),
 	}
 }

@@ -18,9 +18,9 @@ type SkillPO struct {
 	Content     string `gorm:"column:content;type:mediumtext"`
 	// ExecutionSpec 执行配置（JSON）：local / remote / async、超时、重试、参数 Schema。
 	// 单独一列而不是塞进 tags：它是运行时路由依据，需要能索引/查询。
-	ExecutionSpec string    `gorm:"column:execution_spec;type:text"`
-	FileCount     int       `gorm:"column:file_count;not null;default:0"`
-	Size          int       `gorm:"column:size;not null;default:0"`
+	ExecutionSpec string `gorm:"column:execution_spec;type:text"`
+	FileCount     int    `gorm:"column:file_count;not null;default:0"`
+	Size          int    `gorm:"column:size;not null;default:0"`
 	// 归属（共享体系）：安装人默认可用，可共享给同租户用户。
 	// upsert 的 DoUpdates 不含这两列：重装升级不会改写已有归属。
 	OwnerID     string    `gorm:"column:owner_id;size:128;not null;default:'default';index:idx_skills_owner" json:"owner_id"`

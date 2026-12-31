@@ -7,20 +7,16 @@ package repo
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"go_agent/internal/biz/mcp"
 	"go_agent/internal/conf"
 	"go_agent/internal/data/db"
 	"go_agent/internal/data/db/models"
-	"go_agent/internal/pkg/identity"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 // MCPRepo MCP 仓库
@@ -471,130 +467,6 @@ func (r *MCPRepo) Stats(ctx context.Context) (mcp.Stats, error) {
 
 // —— PO ↔ DO ——
 
-func serverToBiz(po *models.MCPServerPO) *mcp.Server {
-	return &mcp.Server{
-		ID:                  po.ID,
-		Name:                po.Name,
-		Namespace:           po.Namespace,
-		Transport:           po.Transport,
-		Enabled:             po.Enabled,
-		Description:         po.Description,
-		Endpoint:            po.Endpoint,
-		Headers:             decodeMap(po.Headers),
-		Command:             po.Command,
-		Args:                decodeList(po.Args),
-		Env:                 decodeMap(po.Env),
-		ProxyConfig:         po.ProxyConfig,
-		HealthCheckInterval: po.HealthCheckInterval,
-		OwnerID:             po.OwnerID,
-		TenantID:            po.TenantID,
-		CreatedAt:           po.CreatedAt,
-		UpdatedAt:           po.UpdatedAt,
-	}
-}
-
-func serverFromBiz(s *mcp.Server) *models.MCPServerPO {
-	return &models.MCPServerPO{
-		ID:                  s.ID,
-		Name:                s.Name,
-		Namespace:           s.EffectiveNamespace(),
-		Transport:           s.Transport,
-		Enabled:             s.Enabled,
-		Description:         s.Description,
-		Endpoint:            s.Endpoint,
-		Headers:             encodeMap(s.Headers),
-		Command:             s.Command,
-		Args:                encodeList(s.Args),
-		Env:                 encodeMap(s.Env),
-		ProxyConfig:         s.ProxyConfig,
-		HealthCheckInterval: s.HealthCheckInterval,
-		OwnerID:             s.OwnerID,
-		TenantID:            s.TenantID,
-	}
-}
-
-func toolToBiz(po *models.ToolPO, serverName, namespace string) *mcp.Tool {
-	return &mcp.Tool{
-		ID:           po.ID,
-		ServerID:     po.MCPServerID,
-		ServerName:   serverName,
-		Namespace:    namespace,
-		ToolName:     po.ToolName,
-		UniqueName:   po.UniqueName,
-		DisplayName:  po.DisplayName,
-		Description:  po.Description,
-		InputSchema:  po.InputSchema,
-		OutputSchema: po.OutputSchema,
-		Examples:     decodeList(po.Examples),
-		Tags:         decodeList(po.Tags),
-		Enabled:      po.Enabled,
-		Vectorized:   po.Vectorized,
-		Version:      po.Version,
-		Route:        po.Route,
-		Idempotent:   po.Idempotent,
-		RequireApproval: po.RequireApproval,
-		Approvers:       decodeList(po.Approvers),
-		CreatedAt:    po.CreatedAt,
-		UpdatedAt:    po.UpdatedAt,
-	}
-}
-
-// encodeList / encodeMap 输出合法 JSON：headers / args / env 是 MySQL 的 JSON 列，
-// 空串会被服务端直接拒绝（Error 3140），所以空集合也要写成 [] / {}。
-func encodeList(list []string) string {
-	if len(list) == 0 {
-		return "[]"
-	}
-	raw, err := json.Marshal(list)
-	if err != nil {
-		return "[]"
-	}
-	return string(raw)
-}
-
-func encodeMap(m map[string]string) string {
-	if len(m) == 0 {
-		return "{}"
-	}
-	raw, err := json.Marshal(m)
-	if err != nil {
-		return "{}"
-	}
-	return string(raw)
-}
-
-func decodeMap(s string) map[string]string {
-	if strings.TrimSpace(s) == "" {
-		return nil
-	}
-	var out map[string]string
-	if err := json.Unmarshal([]byte(s), &out); err != nil {
-		return nil
-	}
-	return out
-}
-
-func toolFromBiz(serverID uint64, t *mcp.Tool) *models.ToolPO {
-	return &models.ToolPO{
-		MCPServerID:  serverID,
-		ToolName:     clip(strings.TrimSpace(t.ToolName), 128),
-		UniqueName:   clip(strings.TrimSpace(t.UniqueName), 256),
-		DisplayName:  clip(strings.TrimSpace(t.DisplayName), 191),
-		Description:  t.Description,
-		InputSchema:  t.InputSchema,
-		OutputSchema: t.OutputSchema,
-		Examples:     encodeList(t.Examples),
-		Tags:         encodeList(t.Tags),
-		Enabled:      t.Enabled,
-		Vectorized:   t.Vectorized,
-		Version:         clip(strings.TrimSpace(t.Version), 64),
-		Route:           t.Route,
-		Idempotent:      t.Idempotent,
-		RequireApproval: t.RequireApproval,
-		Approvers:       encodeList(t.Approvers),
-	}
-}
-
 // UpdateToolPolicy 更新工具的幂等 / 审核设置（本地运维策略，不参与远端同步）。
 func (r *MCPRepo) UpdateToolPolicy(ctx context.Context, id uint64, idempotent, requireApproval bool, approvers []string) error {
 	// 不能用 RowsAffected 判断存在性：MySQL 默认返回「实际变更行数」，
@@ -623,59 +495,3 @@ func toolChanged(old *models.ToolPO, in *models.ToolPO) bool {
 }
 
 // —— 幂等记录（语义见 biz/mcp/idem.go） ——
-
-// GetCallRecord 按幂等键精确查询；不存在返回 (nil, nil)
-func (r *MCPRepo) GetCallRecord(ctx context.Context, key string) (*mcp.IdemRecord, error) {
-	var row models.McpCallRecordPO
-	err := r.db.WithContext(ctx).Where("idem_key = ?", key).First(&row).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	rec := &mcp.IdemRecord{
-		IdemKey:   row.IdemKey,
-		TaskID:    row.TaskID,
-		Tool:      row.ToolName,
-		ArgsHash:  row.ArgsHash,
-		OK:        row.OK,
-		CreatedAt: row.CreatedAt,
-	}
-	if row.Result != "" {
-		var cr mcp.CallResult
-		if json.Unmarshal([]byte(row.Result), &cr) == nil {
-			rec.Result = &cr
-		}
-	}
-	return rec, nil
-}
-
-// SaveCallRecord 写入幂等记录。并发写同一 key 时靠唯一索引兜底，
-// 后到的一方覆盖 ok/result_json（账面与最新执行结果一致）。
-func (r *MCPRepo) SaveCallRecord(ctx context.Context, rec *mcp.IdemRecord) error {
-	result := ""
-	if rec.Result != nil {
-		if b, err := json.Marshal(rec.Result); err == nil {
-			result = string(b)
-		}
-	}
-	tenant := identity.TenantID(ctx)
-	if tenant == "" {
-		tenant = "public"
-	}
-	row := models.McpCallRecordPO{
-		IdemKey:   rec.IdemKey,
-		TaskID:    rec.TaskID,
-		ToolName:  rec.Tool,
-		ArgsHash:  rec.ArgsHash,
-		OK:        rec.OK,
-		Result:    result,
-		TenantID:  tenant,
-		CreatedAt: time.Now(),
-	}
-	return r.db.WithContext(ctx).Clauses(clause.OnConflict{
-		Columns:   []clause.Column{{Name: "idem_key"}},
-		DoUpdates: clause.AssignmentColumns([]string{"ok", "result_json"}),
-	}).Create(&row).Error
-}

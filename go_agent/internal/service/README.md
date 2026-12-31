@@ -47,16 +47,16 @@ var (
   并校验「静态路径必须排在 `{param}` 之前」；
 - 业务逻辑的测试在各 biz 包里，本包只做冒烟（起 server 打真实 HTTP）。
 
-## 例外：/api/v2（手写路由）
+## 链路追踪：/api/v2/traces（trace.v1）
 
-`/api/v2/**`（身份、空间与共享、资源与授权、成本、任务运维、链路、Agent 快照）目前**不走 proto**，
-handler 直接写在 `internal/server/v2.go`，所以：
+链路追踪已迁入 `api/trace/v1/trace.proto` 的 `TraceService`（`ListTraces` / `GetTrace`），
+实现见 `trace_service.go` 与 `trace_convert.go`，与其他接口一样同时提供 REST 与 gRPC。
 
-- 不产生 gRPC，也不在 `contract_test.go` 的 openapi 比对范围内（路由与字段以代码为准）；
-- 鉴权走 `withMiddleware`（Principal 注入），读他人数据要校验归属、越权读走 `requireOperator`；
-- 返回是稳定字段名的 JSON 对象，前端 `src/api.js` 的 `v2` 命名空间按字段名取值，改名等于破坏契约。
-
-迁移到 proto 是路线图里的持续项（见 `docs/architecture-v2.md` §12）。
+- `Span.Attrs` 是动态键值（`mcp.replayed` / `llm.model` / `rag.hits` …），协议里用
+  `google.protobuf.Struct` 表达；生成字段为 `*structpb.Struct`，经当前 `encoding/json`
+  编码器输出为扁平 JSON 对象（布尔仍是布尔、数字仍是数字），与既有契约一致；
+- 时间字段用 RFC3339Nano 字符串，保留纳秒精度以维持 span 树按 start 排序的稳定性；
+- 参数校验、指定 task_id 的任务归属校验与运维准入都在 `TraceService` 内完成。
 
 ## 例外：平台 MCP 服务（非 proto）
 

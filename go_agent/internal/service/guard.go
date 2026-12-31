@@ -26,6 +26,7 @@ import (
 	"go_agent/internal/biz/mcp"
 	"go_agent/internal/pkg/authz"
 	"go_agent/internal/pkg/identity"
+	"go_agent/internal/pkg/principal"
 
 	kerrors "github.com/go-kratos/kratos/v3/errors"
 	"github.com/go-kratos/kratos/v3/log"
@@ -81,8 +82,16 @@ func requirePerm(ctx context.Context, perm authz.Perm, action, resource, resourc
 			"或在认证关闭时从本机回环地址操作")
 }
 
-// RequireAdmin 供 server 层自定义路由复用的管理闸门（审计查询等运维接口）
-func RequireAdmin(ctx context.Context, action string) error { return requireAdmin(ctx, action) }
+// requireOperator 运维视角接口（执行体 / 租约 / 死信 / 快照）的准入判断：
+// 管理员，或认证未启用（本地开发态 AuthType=dev / 空）。
+// 这些数据带主机名与实例拓扑，不适合对普通租户成员开放。
+func requireOperator(ctx context.Context) error {
+	p := principal.From(ctx)
+	if p.Admin || p.AuthType == "dev" || p.AuthType == "" {
+		return nil
+	}
+	return kerrors.Forbidden("FORBIDDEN", "需要管理员权限")
+}
 
 // auditEvent 记录一条管理动作（放行侧的业务明细，比如批了哪张审批单）
 func auditEvent(ctx context.Context, resource, action string, detail map[string]any) {

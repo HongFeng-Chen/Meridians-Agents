@@ -16,11 +16,11 @@ import (
 
 // IngestProgress 单次入库的进度快照
 type IngestProgress struct {
-	Step      string `json:"step"`                 // 当前阶段标识（fetch/parse/clean/chunk/embed/milvus/graph/done/error）
-	Detail    string `json:"detail"`               // 人读的细节（如「向量化中 12/79 块」）
-	Done      bool   `json:"done"`                 // 整体是否结束（成功或失败）
-	Error     string `json:"error,omitempty"`      // 失败原因（Done 且 Error 非空）
-	UpdatedAt string `json:"updated_at"`           // 最后上报时间
+	Step      string `json:"step"`            // 当前阶段标识（fetch/parse/clean/chunk/embed/milvus/graph/done/error）
+	Detail    string `json:"detail"`          // 人读的细节（如「向量化中 12/79 块」）
+	Done      bool   `json:"done"`            // 整体是否结束（成功或失败）
+	Error     string `json:"error,omitempty"` // 失败原因（Done 且 Error 非空）
+	UpdatedAt string `json:"updated_at"`      // 最后上报时间
 }
 
 type progressEntry struct {

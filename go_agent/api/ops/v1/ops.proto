@@ -1,0 +1,186 @@
+// Package ops.v1 定义 V2 执行链路运维面（执行体 / 租约 / 死信 / 任务执行视图 / 配置快照）的对外契约。
+//
+// 对应 internal/biz/agentfactory 的运维查询用例：数据带主机名与实例拓扑，
+// 除任务详情按租户归属校验外，其余接口仅管理员（或认证关闭的开发态）可访问。
+//
+// 链路追踪 /api/v2/traces* 已独立为 trace.v1.TraceService（api/trace/v1/trace.proto）。
+syntax = "proto3";
+
+package ops.v1;
+
+import "google/api/annotations.proto";
+
+option go_package = "go_agent/api/ops/v1;v1";
+
+// Worker 执行体实例。
+message Worker {
+  string key = 1 [json_name = "key"];
+  string host = 2 [json_name = "host"];
+  int32 capacity = 3 [json_name = "capacity"];
+  int32 running = 4 [json_name = "running"];
+  // online | draining | offline
+  string status = 5 [json_name = "status"];
+  string started_at = 6 [json_name = "started_at"];
+  string heartbeat_at = 7 [json_name = "heartbeat_at"];
+  string expires_at = 8 [json_name = "expires_at"];
+  bool alive = 9 [json_name = "alive"];
+}
+
+message ListWorkersRequest {}
+
+message WorkersReply {
+  repeated Worker workers = 1 [json_name = "workers"];
+  int32 total = 2 [json_name = "total"];
+  int32 online = 3 [json_name = "online"];
+}
+
+// LeaseView 运行中任务的租约视图。
+message LeaseView {
+  uint64 task_id = 1 [json_name = "task_id"];
+  string agent_key = 2 [json_name = "agent_key"];
+  string title = 3 [json_name = "title"];
+  int32 attempt = 4 [json_name = "attempt"];
+  string lease_owner = 5 [json_name = "lease_owner"];
+  optional string lease_expires_at = 6 [json_name = "lease_expires_at"];
+  optional string deadline_at = 7 [json_name = "deadline_at"];
+  optional string started_at = 8 [json_name = "started_at"];
+  string tenant_id = 9 [json_name = "tenant_id"];
+}
+
+message ListLeasesRequest {
+  string limit = 1 [json_name = "limit"];
+}
+
+message TaskLeasesReply {
+  repeated LeaseView leases = 1 [json_name = "leases"];
+  int32 total = 2 [json_name = "total"];
+}
+
+// Task 任务行（死信列表用，字段与 agentfactory.Task 的 JSON 一一对应）。
+message Task {
+  uint64 id = 1 [json_name = "id"];
+  uint64 agent_def_id = 2 [json_name = "agent_def_id"];
+  string agent_key = 3 [json_name = "agent_key"];
+  string title = 4 [json_name = "title"];
+  string input = 5 [json_name = "input"];
+  string status = 6 [json_name = "status"];
+  int32 progress = 7 [json_name = "progress"];
+  string result = 8 [json_name = "result"];
+  string error_msg = 9 [json_name = "error_msg"];
+  uint64 parent_task_id = 10 [json_name = "parent_task_id"];
+  int32 depth = 11 [json_name = "depth"];
+  string conv_id = 12 [json_name = "conv_id"];
+  string user_id = 13 [json_name = "user_id"];
+  string tenant_id = 14 [json_name = "tenant_id"];
+  uint64 snapshot_id = 15 [json_name = "snapshot_id"];
+  repeated string delegated_caps = 16 [json_name = "delegated_caps"];
+  int32 attempt = 17 [json_name = "attempt"];
+  int32 max_attempts = 18 [json_name = "max_attempts"];
+  string lease_owner = 19 [json_name = "lease_owner"];
+  string lease_expires_at = 20 [json_name = "lease_expires_at"];
+  string deadline_at = 21 [json_name = "deadline_at"];
+  string next_attempt_at = 22 [json_name = "next_attempt_at"];
+  string dead_letter_reason = 23 [json_name = "dead_letter_reason"];
+  string trace_id = 24 [json_name = "trace_id"];
+  string created_at = 25 [json_name = "created_at"];
+  string started_at = 26 [json_name = "started_at"];
+  string finished_at = 27 [json_name = "finished_at"];
+  bool archived = 28 [json_name = "archived"];
+}
+
+message ListDeadLettersRequest {
+  string limit = 1 [json_name = "limit"];
+}
+
+message DeadLettersReply {
+  repeated Task tasks = 1 [json_name = "tasks"];
+  int32 total = 2 [json_name = "total"];
+}
+
+message GetTaskDetailRequest {
+  string id = 1 [json_name = "id"];
+}
+
+message TaskDetailReply {
+  uint64 task_id = 1 [json_name = "task_id"];
+  string agent_key = 2 [json_name = "agent_key"];
+  string status = 3 [json_name = "status"];
+  uint64 snapshot_id = 4 [json_name = "snapshot_id"];
+  repeated string delegated_caps = 5 [json_name = "delegated_caps"];
+  int32 depth = 6 [json_name = "depth"];
+  uint64 parent_task_id = 7 [json_name = "parent_task_id"];
+  int32 attempt = 8 [json_name = "attempt"];
+  string trace_id = 9 [json_name = "trace_id"];
+}
+
+// AgentSnapshot Agent 配置快照。
+message AgentSnapshot {
+  uint64 id = 1 [json_name = "id"];
+  uint64 agent_def_id = 2 [json_name = "agent_def_id"];
+  string agent_key = 3 [json_name = "agent_key"];
+  int32 version = 4 [json_name = "version"];
+  string checksum = 5 [json_name = "checksum"];
+  string config = 6 [json_name = "config"];
+  string deps = 7 [json_name = "deps"];
+  string created_at = 8 [json_name = "created_at"];
+}
+
+message ListAgentSnapshotsRequest {
+  string agent_id = 1 [json_name = "agent_id"];
+  string limit = 2 [json_name = "limit"];
+}
+
+message AgentSnapshotsReply {
+  repeated AgentSnapshot snapshots = 1 [json_name = "snapshots"];
+  int32 total = 2 [json_name = "total"];
+}
+
+message PublishAgentSnapshotRequest {
+  uint64 agent_id = 1 [json_name = "agent_id"];
+}
+
+// OpsService 执行链路运维面。
+service OpsService {
+  // ListWorkers 执行体列表（在线 / 容量 / 心跳）。
+  rpc ListWorkers(ListWorkersRequest) returns (WorkersReply) {
+    option (google.api.http) = {
+      get: "/api/v2/workers"
+    };
+  }
+
+  // ListLeases 运行中任务的租约视图（排查「卡在 running」）。
+  rpc ListLeases(ListLeasesRequest) returns (TaskLeasesReply) {
+    option (google.api.http) = {
+      get: "/api/v2/tasks/leases"
+    };
+  }
+
+  // ListDeadLetters 重试次数用尽仍失败的任务。
+  rpc ListDeadLetters(ListDeadLettersRequest) returns (DeadLettersReply) {
+    option (google.api.http) = {
+      get: "/api/v2/tasks/dead-letters"
+    };
+  }
+
+  // GetTaskDetail 任务执行视图（snapshot_id / delegated_caps / trace_id）。
+  rpc GetTaskDetail(GetTaskDetailRequest) returns (TaskDetailReply) {
+    option (google.api.http) = {
+      get: "/api/v2/tasks/detail"
+    };
+  }
+
+  // ListAgentSnapshots Agent 配置快照列表。
+  rpc ListAgentSnapshots(ListAgentSnapshotsRequest) returns (AgentSnapshotsReply) {
+    option (google.api.http) = {
+      get: "/api/v2/agents/snapshots"
+    };
+  }
+
+  // PublishAgentSnapshot 为指定 Agent 生成并发布新快照。
+  rpc PublishAgentSnapshot(PublishAgentSnapshotRequest) returns (AgentSnapshot) {
+    option (google.api.http) = {
+      post: "/api/v2/agents/snapshots"
+      body: "*"
+    };
+  }
+}

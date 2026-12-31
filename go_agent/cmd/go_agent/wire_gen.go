@@ -237,13 +237,6 @@ func wireApp(confServer *conf.Server, confData *conf.Data, security *conf.Securi
 		return nil, nil, err
 	}
 	resourceUseCase := resource.NewUseCase(resourceRepo, spaceUseCase)
-	// 资源授权的用户名册校验：share 给某个用户前必须确认其在资源所属租户下且启用。
-	resourceUseCase.SetUserTenantResolver(repo2.NewUserTenantLookup(confData, dbData))
-	// MCP 服务/工具的资源级访问控制：归属默认当前用户，共享限定同租户。
-	// 用 setter 注入避开 mcpUseCase 先于 resourceUseCase 创建的装配顺序。
-	mcpUseCase.SetServerAccess(data.NewMCPServerAccess(resourceUseCase))
-	// 技能的资源级访问控制：与 MCP 同一套 resource.UseCase 体系。
-	skillUseCase.SetSkillAccess(data.NewSkillAccess(resourceUseCase))
 	options := data.NewAgentFactoryOptions(confData, security)
 	agentfactoryUseCase, err := data.NewAgentFactoryUseCase(agentfactoryRepo, agentfactoryVectorStore, agentFactoryCache, taskLock, manager, embeddingClient, mcpUseCase, skillUseCase, useCase, mediaManager, workerRepo, resourceUseCase, options)
 	if err != nil {
@@ -275,7 +268,22 @@ func wireApp(confServer *conf.Server, confData *conf.Data, security *conf.Securi
 	runner := harnessrunner.New(agentfactoryUseCase, manager)
 	harnessUseCase := harness.New(harnessRepo, runner, manager, useCase)
 	harnessService := service.NewHarnessService(harnessUseCase)
-	grpcServer := server.NewGRPCServer(confServer, security, ragService, promptService, memoryService, llmService, skillService, mcpService, agentFactoryService, llmCallQueryService, historyService, aiPlatformService, harnessService)
+	spaceService := service.NewSpaceService(spaceUseCase, ragRag)
+	resourceService := service.NewResourceService(resourceUseCase)
+	usageUseCase := usage.New(usageRepo)
+	usageService := service.NewUsageService(usageUseCase)
+	opsService := service.NewOpsService(agentfactoryUseCase)
+	auditRepo, err := repo2.NewAuditRepo(confData, dbData)
+	if err != nil {
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	auditUseCase := audit.New(auditRepo)
+	auditService := service.NewAuditService(auditUseCase)
+	traceService := service.NewTraceService(agentfactoryUseCase)
+	grpcServer := server.NewGRPCServer(confServer, security, ragService, promptService, memoryService, llmService, skillService, mcpService, agentFactoryService, llmCallQueryService, historyService, aiPlatformService, harnessService, spaceService, resourceService, usageService, opsService, auditService, traceService)
 	conversationRepo, err := repo2.NewConversationRepo(confData, dbData)
 	if err != nil {
 		cleanup3()
@@ -305,16 +313,7 @@ func wireApp(confServer *conf.Server, confData *conf.Data, security *conf.Securi
 	adminService := service.NewAdminService(orgUseCase)
 	authnUseCase := authn.New(orgRepo, security)
 	authService := service.NewAuthService(authnUseCase)
-	auditRepo, err := repo2.NewAuditRepo(confData, dbData)
-	if err != nil {
-		cleanup3()
-		cleanup2()
-		cleanup()
-		return nil, nil, err
-	}
-	auditUseCase := audit.New(auditRepo)
-	usageUseCase := usage.New(usageRepo)
-	httpServer := server.NewHTTPServer(confServer, security, ragService, promptService, memoryService, llmService, skillService, mcpService, agentFactoryService, llmCallQueryService, historyService, conversationService, platformMCPService, aiPlatformService, harnessService, adminService, authService, auditUseCase, spaceUseCase, resourceUseCase, usageUseCase, agentfactoryUseCase)
+	httpServer := server.NewHTTPServer(confServer, security, ragService, promptService, memoryService, llmService, skillService, mcpService, agentFactoryService, llmCallQueryService, historyService, conversationService, platformMCPService, aiPlatformService, harnessService, adminService, authService, spaceService, resourceService, usageService, opsService, auditService, traceService)
 	memoryConvSource := repo2.NewMemoryConvSource(conversationRepo)
 	runtimeStore, err := repo2.NewSkillRuntimeRepo(confData, dbData)
 	if err != nil {

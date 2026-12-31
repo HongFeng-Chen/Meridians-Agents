@@ -20,25 +20,25 @@ import (
 
 // imageArgs llm:image 能力入参
 type imageArgs struct {
-	Prompt  string   `json:"prompt"`
-	Mode    string   `json:"mode"`     // text2img（默认）| img2img
-	Images  []string `json:"images"`   // img2img 参考图（https URL 或 data URI）
-	Size    string   `json:"size"`     // 如 1024x1024
-	Count   int      `json:"count"`    // 1~4
-	Seed    *int64   `json:"seed"`     // 随机种子
-	Provider string  `json:"provider"` // 指定数据源（空 = 自动路由）
-	Model   string   `json:"model"`    // 指定模型（空 = 数据源首个图像模型）
+	Prompt   string   `json:"prompt"`
+	Mode     string   `json:"mode"`     // text2img（默认）| img2img
+	Images   []string `json:"images"`   // img2img 参考图（https URL 或 data URI）
+	Size     string   `json:"size"`     // 如 1024x1024
+	Count    int      `json:"count"`    // 1~4
+	Seed     *int64   `json:"seed"`     // 随机种子
+	Provider string   `json:"provider"` // 指定数据源（空 = 自动路由）
+	Model    string   `json:"model"`    // 指定模型（空 = 数据源首个图像模型）
 }
 
 // videoArgs llm:video 能力入参
 type videoArgs struct {
-	Prompt   string  `json:"prompt"`
-	Image    string  `json:"image"`            // 图生视频首帧（https URL 或 data URI）
-	Size     string  `json:"size"`             // 如 1280x720
-	DurationSec int  `json:"duration_seconds"` // 秒（1~60，超出忽略）
-	Seed     *int64  `json:"seed"`
-	Provider string  `json:"provider"`
-	Model    string  `json:"model"`
+	Prompt      string `json:"prompt"`
+	Image       string `json:"image"`            // 图生视频首帧（https URL 或 data URI）
+	Size        string `json:"size"`             // 如 1280x720
+	DurationSec int    `json:"duration_seconds"` // 秒（1~60，超出忽略）
+	Seed        *int64 `json:"seed"`
+	Provider    string `json:"provider"`
+	Model       string `json:"model"`
 }
 
 // imageCapability 生成图片：同步调用，返回已落盘的本地地址列表

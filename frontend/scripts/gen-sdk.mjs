@@ -40,6 +40,12 @@ const SERVICE_GROUPS = {
   AdminService: { group: 'admin', label: '系统管理（租户 / 成员）' },
   AuthService: { group: 'auth', label: '登录与身份' },
   PolicyService: { group: 'auth', label: 'Casbin 策略管理' },
+  SpaceService: { group: 'space', label: '知识空间' },
+  ResourceService: { group: 'resource', label: '统一资源与授权' },
+  UsageService: { group: 'usage', label: '成本中心' },
+  OpsService: { group: 'ops', label: '执行链路运维' },
+  AuditService: { group: 'audit', label: '审计日志' },
+  TraceService: { group: 'trace', label: '链路追踪' },
 };
 
 const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete'];
@@ -232,6 +238,7 @@ const OP_PKG = new Map([
   ['LLMService', 'llm.v1'],
   ['SkillService', 'skill.v1'],
   ['MCPService', 'mcp.v1'],
+  ['AuditService', 'audit.v1'],
 ]);
 
 /** 反查：proto 包名 → service（用于按包遍历 schema） */

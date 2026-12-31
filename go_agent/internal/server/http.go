@@ -10,6 +10,7 @@ import (
 	adminv1 "go_agent/api/admin/v1"
 	agentfactoryv1 "go_agent/api/agentfactory/v1"
 	aiplatformv1 "go_agent/api/aiplatform/v1"
+	auditv1 "go_agent/api/audit/v1"
 	authv1 "go_agent/api/auth/v1"
 	conversationv1 "go_agent/api/conversation/v1"
 	harnessv1 "go_agent/api/harness/v1"
@@ -17,14 +18,14 @@ import (
 	llmv1 "go_agent/api/llm/v1"
 	mcpv1 "go_agent/api/mcp/v1"
 	memoryv1 "go_agent/api/memory/v1"
+	opsv1 "go_agent/api/ops/v1"
 	promptv1 "go_agent/api/prompt/v1"
 	ragv1 "go_agent/api/rag/v1"
+	resourcev1 "go_agent/api/resource/v1"
 	skillv1 "go_agent/api/skill/v1"
-	"go_agent/internal/biz/agentfactory"
-	"go_agent/internal/biz/audit"
-	"go_agent/internal/biz/resource"
-	"go_agent/internal/biz/space"
-	"go_agent/internal/biz/usage"
+	spacev1 "go_agent/api/space/v1"
+	tracev1 "go_agent/api/trace/v1"
+	usagev1 "go_agent/api/usage/v1"
 	"go_agent/internal/conf"
 	"go_agent/internal/pkg/health"
 	"go_agent/internal/pkg/httpx"
@@ -63,11 +64,12 @@ func NewHTTPServer(
 	harnessSvc *service.HarnessService,
 	adminSvc *service.AdminService,
 	authSvc *service.AuthService,
-	auditUC *audit.UseCase,
-	spaceUC *space.UseCase,
-	resUC *resource.UseCase,
-	usageUC *usage.UseCase,
-	taskUC *agentfactory.UseCase,
+	spaceSvc *service.SpaceService,
+	resSvc *service.ResourceService,
+	usageSvc *service.UsageService,
+	opsSvc *service.OpsService,
+	auditSvc *service.AuditService,
+	traceSvc *service.TraceService,
 ) *http.Server {
 	g := newGate(sec)
 	warnInsecureExposure(sec, c.GetHttp().GetAddr())
@@ -133,13 +135,17 @@ func NewHTTPServer(
 	adminv1.RegisterAdminServiceHTTPServer(srv, adminSvc)
 	// /api/auth/login（公开）、/api/auth/me（带令牌）：用户名密码登录 + 当前身份
 	authv1.RegisterAuthServiceHTTPServer(srv, authSvc)
+	// /api/v2/spaces、/api/v2/resources、/api/v2/usage、/api/v2/workers…（V2 契约面）
+	spacev1.RegisterSpaceServiceHTTPServer(srv, spaceSvc)
+	resourcev1.RegisterResourceServiceHTTPServer(srv, resSvc)
+	usagev1.RegisterUsageServiceHTTPServer(srv, usageSvc)
+	opsv1.RegisterOpsServiceHTTPServer(srv, opsSvc)
+	// /api/admin/audits（审计事件查询：按 audit:read 权限放行）
+	auditv1.RegisterAuditServiceHTTPServer(srv, auditSvc)
 	// /mcp/platform（平台内置 MCP 端点：任务中心 / 会话 / 链路数据，只读、仅本机）
 	registerPlatformMCP(srv, platformSvc)
-	// /api/mcp/tool-approvals/**（高危工具调用的审批：列表 / 批准 / 驳回）、
-	// /api/admin/audits（审计事件查询）——运维面接口，管理员限定
-	registerOpsRoutes(srv, mcpSvc, auditUC)
-	// /api/v2/**（知识空间、统一资源、成本、当前身份；V2 资源授权面）
-	registerV2Routes(srv, spaceUC, resUC, usageUC, taskUC, ragSvc)
+	// /api/v2/traces、/api/v2/traces/detail（链路追踪：span 树与动态 attrs 查询）
+	tracev1.RegisterTraceServiceHTTPServer(srv, traceSvc)
 	// /api/files/**（聊天附件静态访问：data/uploads 下的图片 / 视频）
 	// 这条路由是原始 net/http 注册的，不走上面的认证中间件——鉴权在 handler 里做
 	srv.HandlePrefix("/api/files/", filesHandler(g))

@@ -12,14 +12,12 @@ package service
 import (
 	"bytes"
 	"context"
-	"errors"
 	"path/filepath"
 	"strings"
 	"time"
 
 	v1 "go_agent/api/rag/v1"
 	"go_agent/internal/biz/rag"
-	"go_agent/internal/biz/rag/graphrag"
 	"go_agent/internal/conf"
 	"go_agent/internal/pkg/httpx"
 )
@@ -280,8 +278,6 @@ func (s *RagService) UploadAndIngest(ctx context.Context, req *v1.UploadAndInges
 	return out, nil
 }
 
-// ---------- 领域模型 → 协议 ----------
-
 // DocContent 文档原文分块（知识空间文档详情弹层）。
 func (s *RagService) DocContent(ctx context.Context, req *v1.DocContentRequest) (*v1.DocContentReply, error) {
 	docID := strings.TrimSpace(req.GetDocId())
@@ -311,30 +307,37 @@ func (s *RagService) DocContent(ctx context.Context, req *v1.DocContentRequest) 
 	}
 	// 图谱侧：仅图谱 / 双索引文档附带实体与关系（文档详情弹层「图谱」Tag）
 	if doc.Mode == "graph" || doc.Mode == "both" {
-		if ents, rels, gerr := s.uc.DocGraph(ctx, docID, 200); gerr == nil {
-			out.GraphEntities = make([]*v1.GraphEntity, 0, len(ents))
-			for _, e := range ents {
-				out.GraphEntities = append(out.GraphEntities, &v1.GraphEntity{
-					Name:        e.Name,
-					Type:        e.Type,
-					Description: e.Description,
-					Freq:        int32(e.Freq),
-				})
-			}
-			out.GraphRelations = make([]*v1.GraphRelation, 0, len(rels))
-			for _, r2 := range rels {
-				out.GraphRelations = append(out.GraphRelations, &v1.GraphRelation{
-					Source:      r2.Source,
-					Target:      r2.Target,
-					Relation:    r2.Relation,
-					Description: r2.Description,
-					Weight:      r2.Weight,
-				})
-			}
-		}
-		// 图谱读取失败不阻塞分块展示：留空，前端按「图谱读取失败」提示
+		s.fillDocGraph(ctx, docID, out)
 	}
 	return out, nil
+}
+
+// fillDocGraph 读取文档的图谱实体与关系填入详情。
+// 图谱读取失败不阻塞分块展示：留空，前端按「图谱读取失败」提示。
+func (s *RagService) fillDocGraph(ctx context.Context, docID string, out *v1.DocContentReply) {
+	ents, rels, err := s.uc.DocGraph(ctx, docID, 200)
+	if err != nil {
+		return
+	}
+	out.GraphEntities = make([]*v1.GraphEntity, 0, len(ents))
+	for _, e := range ents {
+		out.GraphEntities = append(out.GraphEntities, &v1.GraphEntity{
+			Name:        e.Name,
+			Type:        e.Type,
+			Description: e.Description,
+			Freq:        int32(e.Freq),
+		})
+	}
+	out.GraphRelations = make([]*v1.GraphRelation, 0, len(rels))
+	for _, r := range rels {
+		out.GraphRelations = append(out.GraphRelations, &v1.GraphRelation{
+			Source:      r.Source,
+			Target:      r.Target,
+			Relation:    r.Relation,
+			Description: r.Description,
+			Weight:      r.Weight,
+		})
+	}
 }
 
 // IngestUrl 在线 URL 导入：服务端拉取网页正文并入库。
@@ -359,142 +362,50 @@ func (s *RagService) IngestUrl(ctx context.Context, req *v1.IngestUrlRequest) (*
 	return toIngestResult(res), nil
 }
 
-// timeLayout 契约里所有时间字段的格式（与 Go time.Time 的 JSON 输出一致）
-const timeLayout = time.RFC3339
-
-func toIngestResult(res *rag.IngestResult) *v1.IngestResult {
-	if res == nil {
-		return &v1.IngestResult{}
-	}
-	return &v1.IngestResult{
-		DocId:     res.DocID,
-		Source:    res.Source,
-		Mode:      res.Mode,
-		Chars:     int32(res.Chars),
-		Chunks:    int32(res.Chunks),
-		Entities:  int32(res.Entities),
-		Relations: int32(res.Relations),
-		Deduped:   res.Deduped,
-		Purged:    int32(res.Purged),
-		Duration:  int64(res.Duration),
-		GraphError: res.GraphError,
-	}
+// IngestWithProgress 文本入库（V2）：把 progress_id 绑进 ctx 上报阶段进度，
+// 请求结束（成功或失败）统一收尾进度。错误口径与 Ingest 一致。
+func (s *RagService) IngestWithProgress(ctx context.Context, req *v1.IngestWithProgressRequest) (*v1.IngestResult, error) {
+	pc := rag.WithIngestProgress(ctx, req.GetProgressId())
+	res, err := s.Ingest(pc, &v1.IngestRequest{
+		DocId:   req.GetDocId(),
+		Source:  req.GetSource(),
+		Text:    req.GetText(),
+		Mode:    req.GetMode(),
+		Scope:   req.GetScope(),
+		SpaceId: req.GetSpaceId(),
+	})
+	rag.FinishIngestProgress(pc, errText(err))
+	return res, err
 }
 
-func toHit(h rag.Hit) *v1.Hit {
-	return &v1.Hit{
-		Id:       h.ID,
-		DocId:    h.DocID,
-		ChunkIdx: int32(h.ChunkIdx),
-		Source:   h.Source,
-		Text:     h.Text,
-		Score:    h.Score,
-	}
+// IngestUrlWithProgress 在线 URL 导入（V2）：多带 progress_id 上报进度。
+func (s *RagService) IngestUrlWithProgress(ctx context.Context, req *v1.IngestUrlWithProgressRequest) (*v1.IngestResult, error) {
+	pc := rag.WithIngestProgress(ctx, req.GetProgressId())
+	res, err := s.IngestUrl(pc, &v1.IngestUrlRequest{
+		Url:     req.GetUrl(),
+		DocId:   req.GetDocId(),
+		Source:  req.GetSource(),
+		Mode:    req.GetMode(),
+		SpaceId: req.GetSpaceId(),
+	})
+	rag.FinishIngestProgress(pc, errText(err))
+	return res, err
 }
 
-func toGraphAnswer(ans *graphrag.GraphAnswer) *v1.GraphAnswer {
-	out := &v1.GraphAnswer{Evidence: ans.Evidence, Cached: ans.Cached, Answer: ans.Answer, Question: ans.Question}
-	out.Entities = make([]*v1.Entity, 0, len(ans.Entities))
-	for _, e := range ans.Entities {
-		out.Entities = append(out.Entities, ToProtoEntity(e))
+// GetIngestProgress 查询入库进度；进度不存在时返回 found=false。
+func (s *RagService) GetIngestProgress(_ context.Context, req *v1.GetIngestProgressRequest) (*v1.IngestProgressReply, error) {
+	st, ok := rag.IngestProgressStore.Get(req.GetId())
+	if !ok {
+		return &v1.IngestProgressReply{Found: false}, nil
 	}
-	out.Relations = make([]*v1.Relation, 0, len(ans.Relations))
-	for _, r := range ans.Relations {
-		out.Relations = append(out.Relations, ToProtoRelation(r))
-	}
-	return out
-}
-
-// ToProtoEntity 图谱实体（RAG 与记忆共用）
-func ToProtoEntity(e graphrag.Entity) *v1.Entity {
-	return &v1.Entity{
-		Name:        e.Name,
-		Type:        e.Type,
-		Description: e.Description,
-		Freq:        int32(e.Freq),
-		ChunkRefs:   e.ChunkRefs,
-	}
-}
-
-// ToProtoRelation 图谱关系（RAG 与记忆共用）
-func ToProtoRelation(r graphrag.Relation) *v1.Relation {
-	return &v1.Relation{
-		Source:      r.Source,
-		Target:      r.Target,
-		Relation:    r.Relation,
-		Description: r.Description,
-		Weight:      r.Weight,
-		ChunkRefs:   r.ChunkRefs,
-	}
-}
-
-// toRagInfo 把 biz 的运行参数 map 转成协议里的结构化快照。
-// biz 层返回 map[string]any 是为了兼容历史管理接口，这里做一次显式收口，
-// 避免把 map 直接透出到对外契约（gRPC 也需要强类型）。
-func toRagInfo(m map[string]any) *v1.RagInfo {
-	if m == nil {
-		return nil
-	}
-	return &v1.RagInfo{
-		EmbedModel: anyString(m["embed_model"]),
-		EmbedDim:   int32(anyInt(m["embed_dim"])),
-		LlmModel:   anyString(m["llm_model"]),
-		TopK:       int32(anyInt(m["top_k"])),
-		TopN:       int32(anyInt(m["top_n"])),
-		CacheTtl:   anyString(m["cache_ttl"]),
-		GraphTopK:  int32(anyInt(m["graph_top_k"])),
-	}
-}
-
-// anyInt / anyString 宽容地从 map[string]any 取值（biz 层混用 int / int64）。
-func anyInt(v any) int64 {
-	switch n := v.(type) {
-	case int:
-		return int64(n)
-	case int32:
-		return int64(n)
-	case int64:
-		return n
-	case float64:
-		return int64(n)
-	}
-	return 0
-}
-
-func anyString(v any) string {
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return ""
-}
-
-func anyBool(v any) bool {
-	if b, ok := v.(bool); ok {
-		return b
-	}
-	return false
-}
-
-// intPtr proto 的 optional int32 → 领域层指针（nil 表示"不修改"）
-func intPtr(p *int32) *int {
-	if p == nil {
-		return nil
-	}
-	v := int(*p)
-	return &v
-}
-
-// ragErr RAG 领域错误 → 传输层错误。
-//
-// 作用域越权是「权限问题」不是「服务器故障」：403 让前端能提示「换个作用域」，
-// 500 只会被当成后端崩了。
-func ragErr(err error) error {
-	switch {
-	case errors.Is(err, rag.ErrInvalidScope):
-		return badRequest(err.Error())
-	case errors.Is(err, rag.ErrScopeForbidden):
-		return forbidden("RAG_SCOPE_FORBIDDEN", err.Error())
-	default:
-		return internalErr(err)
-	}
+	return &v1.IngestProgressReply{
+		Found: true,
+		Progress: &v1.IngestProgress{
+			Step:      st.Step,
+			Detail:    st.Detail,
+			Done:      st.Done,
+			Error:     st.Error,
+			UpdatedAt: st.UpdatedAt,
+		},
+	}, nil
 }

@@ -17,19 +17,23 @@ var _ = new(context.Context)
 
 const _ = http.SupportPackageIsVersion3
 
+const OperationMCPServiceApproveToolApproval = "/mcp.v1.MCPService/ApproveToolApproval"
 const OperationMCPServiceCallMCPTool = "/mcp.v1.MCPService/CallMCPTool"
 const OperationMCPServiceCallMCPToolByName = "/mcp.v1.MCPService/CallMCPToolByName"
 const OperationMCPServiceConnectMCPServer = "/mcp.v1.MCPService/ConnectMCPServer"
 const OperationMCPServiceCreateMCPServer = "/mcp.v1.MCPService/CreateMCPServer"
 const OperationMCPServiceDeleteMCPServer = "/mcp.v1.MCPService/DeleteMCPServer"
 const OperationMCPServiceDeleteMCPTool = "/mcp.v1.MCPService/DeleteMCPTool"
+const OperationMCPServiceDenyToolApproval = "/mcp.v1.MCPService/DenyToolApproval"
 const OperationMCPServiceDisconnectMCPServer = "/mcp.v1.MCPService/DisconnectMCPServer"
 const OperationMCPServiceGetMCPServer = "/mcp.v1.MCPService/GetMCPServer"
 const OperationMCPServiceGetMCPStats = "/mcp.v1.MCPService/GetMCPStats"
 const OperationMCPServiceGetMCPTool = "/mcp.v1.MCPService/GetMCPTool"
+const OperationMCPServiceGetToolApproval = "/mcp.v1.MCPService/GetToolApproval"
 const OperationMCPServiceListMCPNamespaces = "/mcp.v1.MCPService/ListMCPNamespaces"
 const OperationMCPServiceListMCPServers = "/mcp.v1.MCPService/ListMCPServers"
 const OperationMCPServiceListMCPTools = "/mcp.v1.MCPService/ListMCPTools"
+const OperationMCPServiceListToolApprovals = "/mcp.v1.MCPService/ListToolApprovals"
 const OperationMCPServicePingMCPServer = "/mcp.v1.MCPService/PingMCPServer"
 const OperationMCPServicePreviewMCPProxySpec = "/mcp.v1.MCPService/PreviewMCPProxySpec"
 const OperationMCPServiceSearchMCPTools = "/mcp.v1.MCPService/SearchMCPTools"
@@ -42,6 +46,8 @@ const OperationMCPServiceUpdateMCPServer = "/mcp.v1.MCPService/UpdateMCPServer"
 const OperationMCPServiceUpdateMCPTool = "/mcp.v1.MCPService/UpdateMCPTool"
 
 type MCPServiceHTTPServer interface {
+	// ApproveToolApproval ApproveToolApproval 批准审批单（批准后调用方带审批令牌重放原调用）。
+	ApproveToolApproval(context.Context, *ApproveToolApprovalRequest) (*ToolApproval, error)
 	// CallMCPTool CallMCPTool 调用工具。
 	CallMCPTool(context.Context, *CallMCPToolRequest) (*CallMCPToolReply, error)
 	// CallMCPToolByName CallMCPToolByName 按唯一名调用工具（声明在 {id} 之前）。
@@ -54,6 +60,8 @@ type MCPServiceHTTPServer interface {
 	DeleteMCPServer(context.Context, *DeleteMCPServerRequest) (*DeleteMCPServerReply, error)
 	// DeleteMCPTool DeleteMCPTool 删除工具。
 	DeleteMCPTool(context.Context, *DeleteMCPToolRequest) (*DeleteMCPToolReply, error)
+	// DenyToolApproval DenyToolApproval 驳回审批单。
+	DenyToolApproval(context.Context, *DenyToolApprovalRequest) (*ToolApproval, error)
 	// DisconnectMCPServer DisconnectMCPServer 断开连接。
 	DisconnectMCPServer(context.Context, *DisconnectMCPServerRequest) (*MCPStatus, error)
 	// GetMCPServer GetMCPServer 服务详情（含工具明细）。
@@ -62,12 +70,16 @@ type MCPServiceHTTPServer interface {
 	GetMCPStats(context.Context, *GetMCPStatsRequest) (*MCPStats, error)
 	// GetMCPTool GetMCPTool 工具详情。
 	GetMCPTool(context.Context, *GetMCPToolRequest) (*MCPTool, error)
+	// GetToolApproval GetToolApproval 审批单详情。
+	GetToolApproval(context.Context, *GetToolApprovalRequest) (*ToolApproval, error)
 	// ListMCPNamespaces ListMCPNamespaces 命名空间清单（过滤下拉用）。
 	ListMCPNamespaces(context.Context, *ListMCPNamespacesRequest) (*ListMCPNamespacesReply, error)
 	// ListMCPServers ListMCPServers 服务列表（含运行状态）。
 	ListMCPServers(context.Context, *ListMCPServersRequest) (*ListMCPServersReply, error)
 	// ListMCPTools ListMCPTools 工具列表。
 	ListMCPTools(context.Context, *ListMCPToolsRequest) (*ListMCPToolsReply, error)
+	// ListToolApprovals ListToolApprovals 待审批 / 已处理审批单列表（管理面）。
+	ListToolApprovals(context.Context, *ListToolApprovalsRequest) (*ListToolApprovalsReply, error)
 	// PingMCPServer PingMCPServer 探活（未连接时先连接）。
 	PingMCPServer(context.Context, *PingMCPServerRequest) (*MCPStatus, error)
 	// PreviewMCPProxySpec PreviewMCPProxySpec 解析 Swagger/OpenAPI 文档，预览可导入的接口（不落库）。
@@ -115,6 +127,10 @@ func RegisterMCPServiceHTTPServer(s *http.Server, srv MCPServiceHTTPServer) {
 	r.Handle("DELETE", "/api/mcp/tools/{id}", _MCPService_DeleteMCPTool0_HTTP_Handler(srv))
 	r.Handle("POST", "/api/mcp/tools/{id}/call", _MCPService_CallMCPTool0_HTTP_Handler(srv))
 	r.Handle("POST", "/api/mcp/proxies/preview", _MCPService_PreviewMCPProxySpec0_HTTP_Handler(srv))
+	r.Handle("GET", "/api/mcp/tool-approvals", _MCPService_ListToolApprovals0_HTTP_Handler(srv))
+	r.Handle("GET", "/api/mcp/tool-approvals/{id}", _MCPService_GetToolApproval0_HTTP_Handler(srv))
+	r.Handle("POST", "/api/mcp/tool-approvals/{id}/approve", _MCPService_ApproveToolApproval0_HTTP_Handler(srv))
+	r.Handle("POST", "/api/mcp/tool-approvals/{id}/deny", _MCPService_DenyToolApproval0_HTTP_Handler(srv))
 }
 
 func _MCPService_GetMCPStats0_HTTP_Handler(srv MCPServiceHTTPServer) func(ctx http.Context) error {
@@ -596,7 +612,94 @@ func _MCPService_PreviewMCPProxySpec0_HTTP_Handler(srv MCPServiceHTTPServer) fun
 	}
 }
 
+func _MCPService_ListToolApprovals0_HTTP_Handler(srv MCPServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in ListToolApprovalsRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationMCPServiceListToolApprovals)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ListToolApprovals(ctx, req.(*ListToolApprovalsRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*ListToolApprovalsReply)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _MCPService_GetToolApproval0_HTTP_Handler(srv MCPServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in GetToolApprovalRequest
+		if err := ctx.BindQuery(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindVars(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationMCPServiceGetToolApproval)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.GetToolApproval(ctx, req.(*GetToolApprovalRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*ToolApproval)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _MCPService_ApproveToolApproval0_HTTP_Handler(srv MCPServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in ApproveToolApprovalRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindVars(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationMCPServiceApproveToolApproval)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.ApproveToolApproval(ctx, req.(*ApproveToolApprovalRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*ToolApproval)
+		return ctx.Result(200, reply)
+	}
+}
+
+func _MCPService_DenyToolApproval0_HTTP_Handler(srv MCPServiceHTTPServer) func(ctx http.Context) error {
+	return func(ctx http.Context) error {
+		var in DenyToolApprovalRequest
+		if err := ctx.Bind(&in); err != nil {
+			return err
+		}
+		if err := ctx.BindVars(&in); err != nil {
+			return err
+		}
+		http.SetOperation(ctx, OperationMCPServiceDenyToolApproval)
+		h := ctx.Middleware(func(ctx context.Context, req interface{}) (interface{}, error) {
+			return srv.DenyToolApproval(ctx, req.(*DenyToolApprovalRequest))
+		})
+		out, err := h(ctx, &in)
+		if err != nil {
+			return err
+		}
+		reply := out.(*ToolApproval)
+		return ctx.Result(200, reply)
+	}
+}
+
 type MCPServiceHTTPClient interface {
+	// ApproveToolApproval ApproveToolApproval 批准审批单（批准后调用方带审批令牌重放原调用）。
+	ApproveToolApproval(ctx context.Context, req *ApproveToolApprovalRequest, opts ...http.CallOption) (rsp *ToolApproval, err error)
 	// CallMCPTool CallMCPTool 调用工具。
 	CallMCPTool(ctx context.Context, req *CallMCPToolRequest, opts ...http.CallOption) (rsp *CallMCPToolReply, err error)
 	// CallMCPToolByName CallMCPToolByName 按唯一名调用工具（声明在 {id} 之前）。
@@ -609,6 +712,8 @@ type MCPServiceHTTPClient interface {
 	DeleteMCPServer(ctx context.Context, req *DeleteMCPServerRequest, opts ...http.CallOption) (rsp *DeleteMCPServerReply, err error)
 	// DeleteMCPTool DeleteMCPTool 删除工具。
 	DeleteMCPTool(ctx context.Context, req *DeleteMCPToolRequest, opts ...http.CallOption) (rsp *DeleteMCPToolReply, err error)
+	// DenyToolApproval DenyToolApproval 驳回审批单。
+	DenyToolApproval(ctx context.Context, req *DenyToolApprovalRequest, opts ...http.CallOption) (rsp *ToolApproval, err error)
 	// DisconnectMCPServer DisconnectMCPServer 断开连接。
 	DisconnectMCPServer(ctx context.Context, req *DisconnectMCPServerRequest, opts ...http.CallOption) (rsp *MCPStatus, err error)
 	// GetMCPServer GetMCPServer 服务详情（含工具明细）。
@@ -617,12 +722,16 @@ type MCPServiceHTTPClient interface {
 	GetMCPStats(ctx context.Context, req *GetMCPStatsRequest, opts ...http.CallOption) (rsp *MCPStats, err error)
 	// GetMCPTool GetMCPTool 工具详情。
 	GetMCPTool(ctx context.Context, req *GetMCPToolRequest, opts ...http.CallOption) (rsp *MCPTool, err error)
+	// GetToolApproval GetToolApproval 审批单详情。
+	GetToolApproval(ctx context.Context, req *GetToolApprovalRequest, opts ...http.CallOption) (rsp *ToolApproval, err error)
 	// ListMCPNamespaces ListMCPNamespaces 命名空间清单（过滤下拉用）。
 	ListMCPNamespaces(ctx context.Context, req *ListMCPNamespacesRequest, opts ...http.CallOption) (rsp *ListMCPNamespacesReply, err error)
 	// ListMCPServers ListMCPServers 服务列表（含运行状态）。
 	ListMCPServers(ctx context.Context, req *ListMCPServersRequest, opts ...http.CallOption) (rsp *ListMCPServersReply, err error)
 	// ListMCPTools ListMCPTools 工具列表。
 	ListMCPTools(ctx context.Context, req *ListMCPToolsRequest, opts ...http.CallOption) (rsp *ListMCPToolsReply, err error)
+	// ListToolApprovals ListToolApprovals 待审批 / 已处理审批单列表（管理面）。
+	ListToolApprovals(ctx context.Context, req *ListToolApprovalsRequest, opts ...http.CallOption) (rsp *ListToolApprovalsReply, err error)
 	// PingMCPServer PingMCPServer 探活（未连接时先连接）。
 	PingMCPServer(ctx context.Context, req *PingMCPServerRequest, opts ...http.CallOption) (rsp *MCPStatus, err error)
 	// PreviewMCPProxySpec PreviewMCPProxySpec 解析 Swagger/OpenAPI 文档，预览可导入的接口（不落库）。
@@ -651,6 +760,24 @@ type MCPServiceHTTPClientImpl struct {
 
 func NewMCPServiceHTTPClient(client *http.Client) MCPServiceHTTPClient {
 	return &MCPServiceHTTPClientImpl{client}
+}
+
+// ApproveToolApproval ApproveToolApproval 批准审批单（批准后调用方带审批令牌重放原调用）。
+func (c *MCPServiceHTTPClientImpl) ApproveToolApproval(ctx context.Context, in *ApproveToolApprovalRequest, opts ...http.CallOption) (*ToolApproval, error) {
+	var out ToolApproval
+	pattern := "/api/mcp/tool-approvals/{id}/approve"
+	path := http.BuildPath(pattern, in)
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.ContentType("application/protojson"),
+		http.Operation(OperationMCPServiceApproveToolApproval),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // CallMCPTool CallMCPTool 调用工具。
@@ -758,6 +885,24 @@ func (c *MCPServiceHTTPClientImpl) DeleteMCPTool(ctx context.Context, in *Delete
 	return &out, nil
 }
 
+// DenyToolApproval DenyToolApproval 驳回审批单。
+func (c *MCPServiceHTTPClientImpl) DenyToolApproval(ctx context.Context, in *DenyToolApprovalRequest, opts ...http.CallOption) (*ToolApproval, error) {
+	var out ToolApproval
+	pattern := "/api/mcp/tool-approvals/{id}/deny"
+	path := http.BuildPath(pattern, in)
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.ContentType("application/protojson"),
+		http.Operation(OperationMCPServiceDenyToolApproval),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "POST", path, in, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // DisconnectMCPServer DisconnectMCPServer 断开连接。
 func (c *MCPServiceHTTPClientImpl) DisconnectMCPServer(ctx context.Context, in *DisconnectMCPServerRequest, opts ...http.CallOption) (*MCPStatus, error) {
 	var out MCPStatus
@@ -826,6 +971,23 @@ func (c *MCPServiceHTTPClientImpl) GetMCPTool(ctx context.Context, in *GetMCPToo
 	return &out, nil
 }
 
+// GetToolApproval GetToolApproval 审批单详情。
+func (c *MCPServiceHTTPClientImpl) GetToolApproval(ctx context.Context, in *GetToolApprovalRequest, opts ...http.CallOption) (*ToolApproval, error) {
+	var out ToolApproval
+	pattern := "/api/mcp/tool-approvals/{id}"
+	path := http.BuildPath(pattern, in, http.WithQueryParams())
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.Operation(OperationMCPServiceGetToolApproval),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ListMCPNamespaces ListMCPNamespaces 命名空间清单（过滤下拉用）。
 func (c *MCPServiceHTTPClientImpl) ListMCPNamespaces(ctx context.Context, in *ListMCPNamespacesRequest, opts ...http.CallOption) (*ListMCPNamespacesReply, error) {
 	var out ListMCPNamespacesReply
@@ -868,6 +1030,23 @@ func (c *MCPServiceHTTPClientImpl) ListMCPTools(ctx context.Context, in *ListMCP
 	opts = append([]http.CallOption{
 		http.Accept("application/protojson"),
 		http.Operation(OperationMCPServiceListMCPTools),
+		http.PathTemplate(pattern),
+	}, opts...)
+	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListToolApprovals ListToolApprovals 待审批 / 已处理审批单列表（管理面）。
+func (c *MCPServiceHTTPClientImpl) ListToolApprovals(ctx context.Context, in *ListToolApprovalsRequest, opts ...http.CallOption) (*ListToolApprovalsReply, error) {
+	var out ListToolApprovalsReply
+	pattern := "/api/mcp/tool-approvals"
+	path := http.BuildPath(pattern, in, http.WithQueryParams())
+	opts = append([]http.CallOption{
+		http.Accept("application/protojson"),
+		http.Operation(OperationMCPServiceListToolApprovals),
 		http.PathTemplate(pattern),
 	}, opts...)
 	err := c.cc.Invoke(ctx, "GET", path, nil, &out, opts...)

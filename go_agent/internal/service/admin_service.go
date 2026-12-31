@@ -13,7 +13,6 @@ package service
 import (
 	"context"
 	"strconv"
-	"time"
 
 	v1 "go_agent/api/admin/v1"
 	"go_agent/internal/biz/org"
@@ -198,12 +197,4 @@ func toUser(u *org.User) *v1.User {
 		CreatedAt:   formatTime(u.CreatedAt),
 		UpdatedAt:   formatTime(u.UpdatedAt),
 	}
-}
-
-// formatTime 统一按 RFC3339 输出；零值返回空串（前端显示「—」而不是 0001-01-01）
-func formatTime(t time.Time) string {
-	if t.IsZero() {
-		return ""
-	}
-	return t.Format(time.RFC3339)
 }

@@ -4,9 +4,12 @@
 > 代码基线：2026-11-11（V2 P2–P4 已落地：任务租约与死信、工具幂等、Agent 快照与二次授权、委派收紧、
 > OpenTelemetry 链路、成本自动记账、评测版本绑定与失联回收）
 > 读者：接手本仓库的后端同学、需要改 biz 行为的平台开发、排查线上问题的值班同学
-> 配套文档：`docs/architecture-v2.md`（V2 现状/上线 SQL/已知边界，**改执行链路或可观测前必读**）、
+> 配套文档：`internal/biz/README.md`（模块一页速查）、`api/README.md`（契约与路由）、
 > `biz/rag/DESIGN.md`（RAG 详解）、`biz/rag/graphrag/DESIGN.md`（GraphRAG 详解）、
-> `biz/harness/设计方案.md`（评测体系设计）、`biz/agentfactory/DESIGN.md`（Agent 低代码工厂讨论稿）
+> `biz/harness/设计方案.md`（评测体系设计）、`biz/skill/DESIGN.md`（Skill Runtime 设计）、
+> `internal/server/MCP网关方案.md`（平台内置 MCP 端点）
+>
+> 注：早期版本曾引用 `docs/architecture-v2.md`，该文件已随文档收敛移除，V2 相关约定以本文件与各模块代码/README 为准。
 
 ---
 
@@ -660,7 +663,7 @@ pending ──Claim(带租约)──▶ running ──成功──▶ succeeded
    └── RequeueInterrupted（启动时扫过期租约，接手上一个进程的任务）
 ```
 
-要点（推导与边界见 `docs/architecture-v2.md` §9、§10）：
+要点（推导与边界见 §1.4 与 2.2）：
 
 - **心跳与租约是两件事**：`worker_instances.heartbeat_at / expires_at` 判副本存活；`agent_tasks.lease_expires_at` 判「这条任务归谁、还能不能动」。执行期按 TTL/3 续租，进程死亡即自然过期；清扫器每 `AGENT_SWEEP_INTERVAL` 把过期任务重排。
 - **幂等键只覆盖任务链路**：`task:<id>:turn:<n>:<tool>:<args>` 由 runtime 生成；会话直连工具不带键（会话语义允许重复调用）。失败结果不缓存，只回放成功结果。
@@ -2119,7 +2122,6 @@ internal/biz/
 │   ├── agentfactory.go  runtime.go  graphs.go  graph.go  flow.go  workflow.go
 │   ├── capability.go  factory.go  cron.go  schedule.go  roles.go  types.go  ports.go
 │   ├── lease.go  snapshot.go  delegation.go  authz.go   ← V2：租约 / 快照 / 委派 / 二次授权
-│   ├── DESIGN.md          ← 设计讨论稿（非最终实现说明）
 │   └── *_test.go（15 个：agentfactory / approval / authorize / authz / autocompose /
 │                     checkpoint / cron / delegation / graph / graphs / lease / plan /
 │                     snapshot / task_state / workflow）
@@ -2148,7 +2150,7 @@ internal/biz/
 │   └── aiplatform.go  types.go  ports.go  aiplatform_test.go
 ├── history/               ← 2.10
 │   └── history.go  types.go  ports.go  history_test.go
-├── space/                 ← V2 知识空间（architecture-v2.md §6）
+├── space/                 ← V2 知识空间（/api/v2/spaces*）
 │   └── space.go  space_test.go
 ├── resource/              ← V2 统一资源与授权（§5）
 │   └── resource.go  resource_test.go
@@ -2175,7 +2177,7 @@ internal/biz/
 - [ ] 手工验证：会话一轮（看 meta）、任务一次（看 events）、RAG 一次入库+问答、辩论一次暂停/恢复
 - [ ] 知道 `/mcp/platform` 是只读 + 仅本机，加工具要改 `biz/platformmcp` 而不是 `server/mcp.go`
 - [ ] 知道 harness 已接线（运行绑定快照/数据集版本，回收不重跑）、`biz/agent` 空目录、两套辩论实现
-- [ ] 知道 V2 六件事：租约重试、工具幂等、快照只增不改、运行时二次授权、委派收紧、Trace + 成本（见 architecture-v2.md）
+- [ ] 知道 V2 六件事：租约重试、工具幂等、快照只增不改、运行时二次授权、委派收紧、Trace + 成本（见本文件 1.4 / 2.2 / 2.3）
 - [ ] 能说清 `llm.chat` 条数为什么必须等于 `usage_records` 条数（一次真实请求 = 一条 span = 一条用量）
 - [ ] 知道接入平台 MCP 服务只走 `biz/aiplatform`（复用 `mcp.UseCase`，不另写连接逻辑），且千问目录接口非公开契约
 - [ ] 知道改配置后必须 `Invalidate()`（llm）与 `invalidate`（prompt）
